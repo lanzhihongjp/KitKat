@@ -12,10 +12,21 @@ if [ ! -f "$KC" ]; then
     mkdir -p "$DIR"
     ( umask 077; openssl rand -hex 16 > "$DIR/password" )
     PASS="$(cat "$DIR/password")"
-    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=$NAME" \
-        -addext "basicConstraints=critical,CA:false" -addext "keyUsage=critical,digitalSignature" \
-        -addext "extendedKeyUsage=critical,codeSigning" \
-        -keyout "$DIR/key.pem" -out "$DIR/cert.pem" 2>/dev/null
+    # LibreSSL on macOS has no -addext; use a config file so this works with OpenSSL and LibreSSL.
+    cat > "$DIR/openssl.cnf" <<EOF
+[req]
+distinguished_name = dn
+x509_extensions = v3_req
+prompt = no
+[dn]
+CN = $NAME
+[v3_req]
+basicConstraints = critical,CA:false
+keyUsage = critical,digitalSignature
+extendedKeyUsage = critical,codeSigning
+EOF
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -config "$DIR/openssl.cnf" \
+        -keyout "$DIR/key.pem" -out "$DIR/cert.pem"
     openssl pkcs12 -export -inkey "$DIR/key.pem" -in "$DIR/cert.pem" -out "$DIR/id.p12" -passout "pass:$PASS" \
         -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1
     security create-keychain -p "$PASS" "$KC"
