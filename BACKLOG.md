@@ -6,13 +6,13 @@
 
 | 任务 ID | 对应需求 | 内容 | 状态 | 依赖 |
 |---|---|---|---|---|
-| SHELL-003 | 菜单栏猫图标 | 创建 `NSStatusItem`，显示 🐈‍⬛，点击/右键弹菜单 | TODO | objc 菜单 target |
-| SHELL-004 | 显示/隐藏 | 菜单项切换浮窗可见性 | TODO | SHELL-003 |
-| SHELL-005 | 退出 | 菜单「退出 KitKat」 | TODO | SHELL-003 |
-| SHELL-006 | 拖拽移动 | 按住猫身拖动浮窗 | TODO | 命中测试 + AppKit 坐标 |
-| SHELL-007 | 回到右下角 | 菜单项重置位置 | TODO | SHELL-006 |
-| SHELL-013 | 全局鼠标 | 不聚焦也能收到鼠标移动/点击 | TODO | AppKit monitor |
-| TEST-001 | trace 日志 | `KITKAT_DEBUG=1` 写状态迁移 | TODO | 无 |
+| SHELL-003 | 菜单栏猫图标 | 创建 `NSStatusItem`，显示 🐈‍⬛，点击/右键弹菜单 | MERGED | objc 菜单 target |
+| SHELL-004 | 显示/隐藏 | 菜单项切换浮窗可见性 | MERGED | SHELL-003 |
+| SHELL-005 | 退出 | 菜单「退出 KitKat」 | MERGED | SHELL-003 |
+| SHELL-006 | 拖拽移动 | 按住猫身拖动浮窗 | MERGED | 命中测试 + AppKit 坐标 |
+| SHELL-007 | 回到右下角 | 菜单项重置位置 | MERGED | SHELL-006 |
+| SHELL-013 | 全局鼠标 | 不聚焦也能收到鼠标移动/点击 | MERGED | AppKit monitor |
+| TEST-001 | trace 日志 | `KITKAT_DEBUG=1` 写状态迁移 | MERGED | 无 |
 
 ## Round 02 — 视觉与配置
 

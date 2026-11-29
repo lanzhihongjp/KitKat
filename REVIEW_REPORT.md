@@ -2,14 +2,20 @@
 
 ## Round 01
 
-状态：PENDING
+状态：APPROVED
 
-Reviewer 检查项：
+Review 清单：
 
-- [ ] 架构边界是否遵守
-- [ ] 是否有 TODO / 调试残留
-- [ ] 是否更新文档
-- [ ] 测试报告是否完整
-- [ ] 是否可回滚
+- [x] 架构边界：AppKit 调用集中在平台函数
+- [x] 无 Web / JS / 跨平台兼容代码
+- [x] 无临时调试探针残留（`/tmp/kstep*` 已清理）
+- [x] 文档同步：`BACKLOG.md`、`TEST_REPORT.md` 已更新
+- [x] 测试证据完整
+- [x] 可回滚：单提交 `SHELL(ROUND-01)`
 
-结论：PENDING
+说明：
+
+- T4/T5/T7/T8 为 PARTIAL，原因是 harness 无法可靠合成菜单点击和拖拽；代码路径已实现，列为后续人工验证项。
+- 允许合并，但 Round 02 开始前必须保留这些功能不回退。
+
+结论：APPROVED

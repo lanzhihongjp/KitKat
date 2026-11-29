@@ -1,12 +1,23 @@
 #![allow(unexpected_cfgs)]
 
+#![allow(dead_code)]
+
+use core_foundation::base::TCFType;
+use core_foundation::runloop::{kCFRunLoopCommonModes, CFRunLoop};
+use core_foundation::string::CFString;
+use core_graphics::event::{
+    EventField, CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement,
+    CGEventType, CallbackResult,
+};
 use macroquad::prelude::*;
-use objc::runtime::Object;
+use objc::declare::ClassDecl;
+use objc::runtime::{Object, Sel};
 use objc::{class, msg_send, sel, sel_impl};
 use std::collections::HashMap;
 use std::ffi::CStr;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::{mpsc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const CREAM: Color = Color::from_rgba(253, 249, 238, 255);
@@ -14,6 +25,352 @@ const RIM: Color = Color::from_rgba(246, 243, 232, 255);
 const GOLD: Color = Color::from_rgba(224, 179, 66, 255);
 const RED: Color = Color::from_rgba(198, 78, 74, 255);
 const INK: Color = Color::from_rgba(38, 38, 42, 255);
+
+#[derive(Clone, Copy, Debug)]
+enum ShellAction {
+    Quit,
+    ToggleVisible,
+    ResetPosition,
+    TogglePomodoro,
+    ShowStats,
+    RecordGif,
+    OpenPrivacy,
+}
+
+#[derive(Clone, Debug)]
+enum InputEvent {
+    Key { label: String, down: bool },
+    MouseMoved { x: f64, y: f64, dx: f64, dy: f64 },
+}
+
+static ACTION_TX: OnceLock<mpsc::Sender<ShellAction>> = OnceLock::new();
+static INPUT_TX: OnceLock<mpsc::Sender<InputEvent>> = OnceLock::new();
+static MENU_TARGET: OnceLock<usize> = OnceLock::new();
+static STATUS_ITEM: OnceLock<usize> = OnceLock::new();
+static MENU: OnceLock<usize> = OnceLock::new();
+static LAST_GLOBAL_MOUSE: Mutex<Option<(f64, f64)>> = Mutex::new(None);
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct NSPoint {
+    x: f64,
+    y: f64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct NSSize {
+    width: f64,
+    height: f64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct NSRect {
+    origin: NSPoint,
+    size: NSSize,
+}
+
+unsafe fn ns_str(s: &str) -> *mut Object {
+    let s = CFString::new(s);
+    let p = s.as_CFTypeRef() as *mut Object;
+    std::mem::forget(s);
+    p
+}
+
+fn support_dir() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    PathBuf::from(home).join("Library/Application Support/KitKat")
+}
+
+fn position_path() -> PathBuf {
+    support_dir().join("position.txt")
+}
+
+fn load_position() -> Option<(f64, f64)> {
+    let text = fs::read_to_string(position_path()).ok()?;
+    let mut it = text.split_whitespace();
+    let x = it.next()?.parse().ok()?;
+    let y = it.next()?.parse().ok()?;
+    Some((x, y))
+}
+
+fn save_position(p: NSPoint) {
+    let _ = fs::create_dir_all(support_dir());
+    let _ = fs::write(position_path(), format!("{} {}", p.x, p.y));
+}
+
+fn trace(message: &str) {
+    if std::env::var("KITKAT_DEBUG").is_err() {
+        return;
+    }
+    let _ = fs::create_dir_all(support_dir());
+    let line = format!("{:.3} {}\n", get_time() as f64, message);
+    use std::io::Write;
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(support_dir().join("trace.log")) {
+        let _ = f.write_all(line.as_bytes());
+    }
+}
+
+unsafe fn main_window() -> *mut Object {
+    let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
+    let windows: *mut Object = msg_send![app, windows];
+    let count: usize = msg_send![windows, count];
+    for i in 0..count {
+        let win: *mut Object = msg_send![windows, objectAtIndex: i];
+        let title: *mut Object = msg_send![win, title];
+        if title.is_null() {
+            continue;
+        }
+        let utf8: *const i8 = msg_send![title, UTF8String];
+        let name = if utf8.is_null() { "" } else { CStr::from_ptr(utf8).to_str().unwrap_or("") };
+        if name == "KitKat" {
+            return win;
+        }
+    }
+    if count > 0 {
+        msg_send![windows, objectAtIndex: count - 1]
+    } else {
+        std::ptr::null_mut()
+    }
+}
+
+unsafe fn window_origin() -> NSPoint {
+    let win = main_window();
+    if win.is_null() { NSPoint::default() } else { msg_send![win, frameOrigin] }
+}
+
+unsafe fn set_window_origin(p: NSPoint) {
+    let win = main_window();
+    if !win.is_null() {
+        let _: () = msg_send![win, setFrameOrigin: p];
+    }
+}
+
+unsafe fn window_frame() -> NSRect {
+    let win = main_window();
+    if win.is_null() { NSRect::default() } else { msg_send![win, frame] }
+}
+
+unsafe fn screen_frame() -> NSRect {
+    let screen: *mut Object = msg_send![class!(NSScreen), mainScreen];
+    if screen.is_null() { NSRect::default() } else { msg_send![screen, frame] }
+}
+
+unsafe fn reset_position() {
+    let screen = screen_frame();
+    let frame = window_frame();
+    let p = NSPoint {
+        x: screen.origin.x + screen.size.width - frame.size.width - 20.0,
+        y: screen.origin.y + 20.0,
+    };
+    set_window_origin(p);
+    save_position(p);
+}
+
+unsafe fn apply_saved_position() {
+    if let Some((x, y)) = load_position() {
+        set_window_origin(NSPoint { x, y });
+    } else {
+        reset_position();
+    }
+}
+
+unsafe fn window_is_key() -> bool {
+    let win = main_window();
+    if win.is_null() { false } else { msg_send![win, isKeyWindow] }
+}
+
+unsafe fn global_to_local(x: f64, y: f64) -> Vec2 {
+    let frame = window_frame();
+    let screen = screen_frame();
+    let top = screen.origin.y + screen.size.height - (frame.origin.y + frame.size.height);
+    vec2((x - frame.origin.x) as f32, (y - top) as f32)
+}
+
+
+fn send_shell(action: ShellAction) {
+    if let Some(tx) = ACTION_TX.get() {
+        let _ = tx.send(action);
+    }
+}
+
+extern "C" fn menu_quit(_this: &Object, _cmd: Sel, _sender: *mut Object) {
+    send_shell(ShellAction::Quit);
+}
+extern "C" fn menu_toggle_visible(_this: &Object, _cmd: Sel, _sender: *mut Object) {
+    send_shell(ShellAction::ToggleVisible);
+}
+extern "C" fn menu_reset(_this: &Object, _cmd: Sel, _sender: *mut Object) {
+    send_shell(ShellAction::ResetPosition);
+}
+extern "C" fn menu_pomodoro(_this: &Object, _cmd: Sel, _sender: *mut Object) {
+    send_shell(ShellAction::TogglePomodoro);
+}
+extern "C" fn menu_stats(_this: &Object, _cmd: Sel, _sender: *mut Object) {
+    send_shell(ShellAction::ShowStats);
+}
+extern "C" fn menu_gif(_this: &Object, _cmd: Sel, _sender: *mut Object) {
+    send_shell(ShellAction::RecordGif);
+}
+extern "C" fn menu_privacy(_this: &Object, _cmd: Sel, _sender: *mut Object) {
+    send_shell(ShellAction::OpenPrivacy);
+}
+
+unsafe fn menu_target() -> *mut Object {
+    *MENU_TARGET.get_or_init(|| unsafe {
+        let mut decl = ClassDecl::new("KitKatMenuTarget", class!(NSObject)).expect("menu class");
+        decl.add_method(sel!(quit:), menu_quit as extern "C" fn(&Object, Sel, *mut Object));
+        decl.add_method(sel!(toggleVisible:), menu_toggle_visible as extern "C" fn(&Object, Sel, *mut Object));
+        decl.add_method(sel!(resetPosition:), menu_reset as extern "C" fn(&Object, Sel, *mut Object));
+        decl.add_method(sel!(togglePomodoro:), menu_pomodoro as extern "C" fn(&Object, Sel, *mut Object));
+        decl.add_method(sel!(showStats:), menu_stats as extern "C" fn(&Object, Sel, *mut Object));
+        decl.add_method(sel!(recordGif:), menu_gif as extern "C" fn(&Object, Sel, *mut Object));
+        decl.add_method(sel!(openPrivacy:), menu_privacy as extern "C" fn(&Object, Sel, *mut Object));
+        let cls = decl.register();
+        let obj: *mut Object = msg_send![cls, new];
+        obj as usize
+    }) as *mut Object
+}
+
+unsafe fn menu_item(title: &str, action: Sel, target: *mut Object, enabled: bool) -> *mut Object {
+    let item: *mut Object = msg_send![class!(NSMenuItem), alloc];
+    let title_obj = ns_str(title);
+    let key_obj = ns_str("");
+    let item: *mut Object = msg_send![item, initWithTitle: title_obj action: action keyEquivalent: key_obj];
+    let _: () = msg_send![item, setTarget: target];
+    let _: () = msg_send![item, setEnabled: enabled];
+    item
+}
+
+unsafe fn build_menu() -> *mut Object {
+    let target = menu_target();
+    let menu: *mut Object = msg_send![class!(NSMenu), alloc];
+    let menu: *mut Object = msg_send![menu, init];
+    let add = |menu: *mut Object, title: &str, action: Sel, enabled: bool| {
+        let item = menu_item(title, action, target, enabled);
+        let _: () = msg_send![menu, addItem: item];
+    };
+    add(menu, "开始/结束番茄钟", sel!(togglePomodoro:), true);
+    add(menu, "今日小结…", sel!(showStats:), false);
+    add(menu, "拍一张动图（3 秒）", sel!(recordGif:), false);
+    let sep: *mut Object = msg_send![class!(NSMenuItem), separatorItem];
+    let _: () = msg_send![menu, addItem: sep];
+    add(menu, "显示/隐藏", sel!(toggleVisible:), true);
+    add(menu, "回到右下角", sel!(resetPosition:), true);
+    let sep: *mut Object = msg_send![class!(NSMenuItem), separatorItem];
+    let _: () = msg_send![menu, addItem: sep];
+    add(menu, "开启「输入监控」权限…", sel!(openPrivacy:), true);
+    add(menu, "退出 KitKat", sel!(quit:), true);
+    menu
+}
+
+unsafe fn install_status_item() {
+    let bar: *mut Object = msg_send![class!(NSStatusBar), systemStatusBar];
+    let item: *mut Object = msg_send![bar, statusItemWithLength: -1.0f64];
+    let button: *mut Object = msg_send![item, button];
+    let _: () = msg_send![button, setTitle: ns_str("🐈‍⬛")];
+    let menu = build_menu();
+    let _: () = msg_send![item, setMenu: menu];
+    STATUS_ITEM.set(item as usize).ok();
+    MENU.set(menu as usize).ok();
+    trace("status_item=installed menu_items=8");
+}
+
+unsafe fn pop_context_menu(local: Vec2) {
+    let menu = match MENU.get() {
+        Some(m) => *m as *mut Object,
+        None => return,
+    };
+    let frame = window_frame();
+    let point = NSPoint {
+        x: frame.origin.x + local.x as f64,
+        y: frame.origin.y + frame.size.height - local.y as f64,
+    };
+    let _: () = msg_send![menu, popUpMenuPositioningItem: std::ptr::null_mut::<Object>() atLocation: point inView: std::ptr::null_mut::<Object>()];
+}
+
+unsafe fn open_privacy_settings() {
+    let workspace: *mut Object = msg_send![class!(NSWorkspace), sharedWorkspace];
+    let url: *mut Object = msg_send![class!(NSURL), URLWithString: ns_str("x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")];
+    let _: () = msg_send![workspace, openURL: url];
+}
+
+fn keycode_label(code: i64) -> String {
+    let s = match code {
+        0 => "A", 1 => "S", 2 => "D", 3 => "F", 4 => "H", 5 => "G", 6 => "Z", 7 => "X",
+        8 => "C", 9 => "V", 11 => "B", 12 => "Q", 13 => "W", 14 => "E", 15 => "R",
+        16 => "Y", 17 => "T", 18 => "1", 19 => "2", 20 => "3", 21 => "4", 22 => "6",
+        23 => "5", 24 => "=", 25 => "9", 26 => "7", 27 => "-", 28 => "8", 29 => "0",
+        30 => "]", 31 => "O", 32 => "U", 33 => "[", 34 => "I", 35 => "P", 37 => "L",
+        38 => "J", 39 => "'", 40 => "K", 41 => ";", 42 => "\\", 43 => ",", 44 => "/",
+        45 => "N", 46 => "M", 47 => ".", 48 => "Tab", 49 => "Space", 50 => "`",
+        51 => "Backspace", 53 => "Escape", 55 => "Super", 56 => "Shift", 57 => "CapsLock",
+        58 => "Alt", 59 => "Control", 60 => "Shift", 61 => "Alt", 62 => "Control",
+        122 => "F1", 120 => "F2", 99 => "F3", 118 => "F4", 96 => "F5", 97 => "F6",
+        98 => "F7", 100 => "F8", 101 => "F9", 109 => "F10", 103 => "F11", 111 => "F12",
+        36 => "Enter", 76 => "Enter", 65 => "Decimal", 67 => "Multiply", 75 => "Divide",
+        _ => return String::new(),
+    };
+    s.to_string()
+}
+
+fn install_input_tap() {
+    let tx = match INPUT_TX.get() {
+        Some(tx) => tx.clone(),
+        None => return,
+    };
+    let tap = CGEventTap::new(
+        CGEventTapLocation::HID,
+        CGEventTapPlacement::HeadInsertEventTap,
+        CGEventTapOptions::ListenOnly,
+        vec![
+            CGEventType::KeyDown,
+            CGEventType::KeyUp,
+            CGEventType::MouseMoved,
+            CGEventType::LeftMouseDown,
+            CGEventType::LeftMouseUp,
+            CGEventType::ScrollWheel,
+        ],
+        move |_, kind, event| {
+            match kind {
+                CGEventType::KeyDown | CGEventType::KeyUp => {
+                    let code = event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE);
+                    let label = keycode_label(code);
+                    if !label.is_empty() {
+                        let _ = tx.send(InputEvent::Key { label, down: matches!(kind, CGEventType::KeyDown) });
+                    }
+                }
+                CGEventType::MouseMoved | CGEventType::LeftMouseDragged => {
+                    let p = event.location();
+                    let (dx, dy) = {
+                        let mut g = LAST_GLOBAL_MOUSE.lock().unwrap();
+                        let d = match *g {
+                            Some((px, py)) => (p.x - px, p.y - py),
+                            None => (0.0, 0.0),
+                        };
+                        *g = Some((p.x, p.y));
+                        d
+                    };
+                    let _ = tx.send(InputEvent::MouseMoved { x: p.x, y: p.y, dx, dy });
+                }
+                _ => {}
+            }
+            CallbackResult::Keep
+        },
+    );
+    match tap {
+        Ok(tap) => {
+            if let Ok(source) = tap.mach_port().create_runloop_source(0) {
+                CFRunLoop::get_current().add_source(&source, unsafe { kCFRunLoopCommonModes });
+            }
+            tap.enable();
+            std::mem::forget(tap);
+            trace("input_tap=installed");
+        }
+        Err(_) => trace("input_tap=failed"),
+    }
+}
 
 /// Turns the macroquad window into the same kind of floating desk panel the original uses:
 /// borderless, transparent, always above other windows, and absent from the Dock.
@@ -248,8 +605,7 @@ impl Cat {
         }
     }
 
-    fn on_key(&mut self, code: KeyCode, t: f32, mods: bool) {
-        let label = key_label(code);
+    fn on_key_label(&mut self, label: String, t: f32, mods: bool) {
         if label.is_empty() {
             return;
         }
@@ -301,6 +657,11 @@ impl Cat {
         if recent >= 4 {
             self.poke(0.3, t);
         }
+    }
+
+    fn on_key(&mut self, code: KeyCode, t: f32, mods: bool) {
+        let label = key_label(code);
+        self.on_key_label(label, t, mods);
     }
 
     fn update(&mut self, t: f32, dt: f32, mouse: Vec2, mouse_speed: f32, petting: bool, _mods: bool) {
@@ -559,27 +920,81 @@ async fn main() {
         .expect("font");
     let sprites = load_texture("assets/cat-sprites.png").await.expect("sprites");
     let mut cat = Cat::new();
+    let (action_tx, action_rx) = mpsc::channel();
+    ACTION_TX.set(action_tx).expect("action channel");
+    let (input_tx, input_rx) = mpsc::channel();
+    INPUT_TX.set(input_tx).expect("input channel");
     let mut prev_mouse = vec2(400.0, 200.0);
     let mut prev_tests: Vec<KeyCode> = vec![];
     let mut configured = false;
     let mut hidden = false;
+    let shot_path = std::env::var("KITKAT_SHOT").ok();
+    let mut saved_shot = false;
+    let mut dragging = false;
+    let mut drag_start = Vec2::ZERO;
+    let mut drag_origin = NSPoint::default();
 
     loop {
         let dt = get_frame_time().min(0.05);
         if !configured {
-            unsafe { configure_desktop_window(); }
+            unsafe {
+                configure_desktop_window();
+                apply_saved_position();
+                install_status_item();
+                install_input_tap();
+            }
             configured = true;
         }
         let t = get_time() as f32;
-        let mouse = vec2(mouse_position().0, mouse_position().1);
-        let mouse_speed = (mouse - prev_mouse).length() / dt.max(0.001);
-        prev_mouse = mouse;
+        let local_mouse = vec2(mouse_position().0, mouse_position().1);
+        let mut mouse_speed = (local_mouse - prev_mouse).length() / dt.max(0.001);
+        prev_mouse = local_mouse;
+        let mut mouse = local_mouse;
 
         let mods = is_key_down(KeyCode::LeftControl)
             || is_key_down(KeyCode::RightControl)
             || is_key_down(KeyCode::LeftSuper)
             || is_key_down(KeyCode::RightSuper);
         let keys = get_keys_down();
+
+        while let Ok(action) = action_rx.try_recv() {
+            match action {
+                ShellAction::Quit => std::process::exit(0),
+                ShellAction::ToggleVisible => {
+                    hidden = !hidden;
+                    unsafe { set_window_hidden(hidden); }
+                    trace("menu=toggle_visible");
+                }
+                ShellAction::ResetPosition => {
+                    unsafe { reset_position(); }
+                    trace("menu=reset_position");
+                }
+                ShellAction::TogglePomodoro => {
+                    cat.pomodoro = if cat.pomodoro.is_some() { None } else { Some((true, t + 1500.0)) };
+                    cat.say(if cat.pomodoro.is_some() { "开始专注" } else { "结束番茄钟" }, 2.0, t);
+                    trace("menu=pomodoro");
+                }
+                ShellAction::ShowStats => cat.say("今日小结还没做", 2.0, t),
+                ShellAction::RecordGif => cat.say("GIF 还没做", 2.0, t),
+                ShellAction::OpenPrivacy => unsafe { open_privacy_settings(); },
+            }
+        }
+
+        while let Ok(input) = input_rx.try_recv() {
+            match input {
+                InputEvent::Key { label, down } => {
+                    if !unsafe { window_is_key() } {
+                        trace(&format!("global_key={} down={}", label, down));
+                        cat.on_key_label(label, t, mods);
+                    }
+                }
+                InputEvent::MouseMoved { x, y, dx, dy } => {
+                    let speed = (dx * dx + dy * dy).sqrt() as f32 / 0.016;
+                    mouse_speed = mouse_speed.max(speed);
+                    mouse = unsafe { global_to_local(x, y) };
+                }
+            }
+        }
 
         if (mods && keys.contains(&KeyCode::Q)) || keys.contains(&KeyCode::Escape) {
             std::process::exit(0);
@@ -601,11 +1016,40 @@ async fn main() {
         prev_tests = tests.iter().copied().filter(|k| keys.contains(k)).collect();
         for code in &keys {
             if !tests.contains(code) {
+                let label = key_label(*code);
+                if !label.is_empty() {
+                    trace(&format!("key={}", label));
+                }
                 cat.on_key(*code, t, mods);
             }
         }
 
-        let petting = is_mouse_button_down(MouseButton::Left) && mouse.distance(vec2(400.0, 218.0)) < 105.0;
+        if is_mouse_button_pressed(MouseButton::Right) {
+            unsafe { pop_context_menu(mouse); }
+            trace("menu=context");
+        }
+
+        let head_center = vec2(400.0, 218.0);
+        let petting = is_mouse_button_down(MouseButton::Left) && mouse.distance(head_center) < 105.0;
+        let body_hit = mouse.x > 250.0 && mouse.x < 550.0 && mouse.y > 230.0 && mouse.y < 500.0
+            && mouse.distance(head_center) > 105.0;
+        if is_mouse_button_pressed(MouseButton::Left) && body_hit {
+            dragging = true;
+            drag_start = mouse;
+            drag_origin = unsafe { window_origin() };
+            trace("drag=start");
+        }
+        if dragging && is_mouse_button_down(MouseButton::Left) {
+            let dx = (mouse.x - drag_start.x) as f64;
+            let dy = (mouse.y - drag_start.y) as f64;
+            unsafe { set_window_origin(NSPoint { x: drag_origin.x + dx, y: drag_origin.y - dy }); }
+        }
+        if dragging && is_mouse_button_released(MouseButton::Left) {
+            let p = unsafe { window_origin() };
+            save_position(p);
+            dragging = false;
+            trace("drag=end");
+        }
         cat.update(t, dt, mouse, mouse_speed, petting, mods);
 
         let typing = cat.flashes.values().any(|v| *v > 0.08);
@@ -665,6 +1109,15 @@ async fn main() {
         label(&format!("{}  keys {}  pets {}  bond {}", mode, cat.mem.keys as u64, cat.mem.pets as u64, cat.mem.bond as u64), 24.0, 34.0, 18.0, INK, &font);
         label("F1烦 F2睡 F3推杯 F4休息 F5哈欠 F6找玩 F7呼噜 F8番茄 F9显隐", 24.0, 62.0, 15.0, INK, &font);
         label("Cmd+Q / Esc 退出   Cmd+H 隐藏", 24.0, 84.0, 15.0, INK, &font);
+
+        if !saved_shot {
+            if let Some(path) = &shot_path {
+                if t > 2.0 {
+                    get_screen_data().export_png(path);
+                    saved_shot = true;
+                }
+            }
+        }
 
         next_frame().await;
     }
