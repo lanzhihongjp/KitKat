@@ -37,28 +37,32 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         self.view = view
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard let app, let data = try? JSONSerialization.data(withJSONObject: app.tune),
-              let json = String(data: data, encoding: .utf8) else { return }
-        webView.evaluateJavaScript("initTune(\(json))", completionHandler: nil)
+    nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        assumeMain {
+            guard let app, let data = try? JSONSerialization.data(withJSONObject: app.tune),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            webView.evaluateJavaScript("initTune(\(json))", completionHandler: nil)
+        }
     }
 
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let app, let body = message.body as? [String: Any] else { return }
-        if let change = body["tune"] as? [String: Any] {
-            var tune = app.tune
-            for (key, value) in change { tune[key] = value }
-            app.tune = tune
-            app.pushOptions()
-        } else if let preset = body["preset"] as? [String: Any] {
-            // A personality replaces every saved value at once.
-            app.tune = preset
-            app.pushOptions()
-        } else if body["reset"] != nil {
-            app.tune = [:]
-            app.pushOptions()
-        } else if let test = body["test"] as? String, test.allSatisfy({ $0.isLetter && $0.isASCII }) {
-            app.main.js("cat.test('\(test)')")
+    nonisolated func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        assumeMain {
+            guard let app, let body = message.body as? [String: Any] else { return }
+            if let change = body["tune"] as? [String: Any] {
+                var tune = app.tune
+                for (key, value) in change { tune[key] = value }
+                app.tune = tune
+                app.pushOptions()
+            } else if let preset = body["preset"] as? [String: Any] {
+                // A personality replaces every saved value at once.
+                app.tune = preset
+                app.pushOptions()
+            } else if body["reset"] != nil {
+                app.tune = [:]
+                app.pushOptions()
+            } else if let test = body["test"] as? String, test.allSatisfy({ $0.isLetter && $0.isASCII }) {
+                app.main.js("cat.test('\(test)')")
+            }
         }
     }
 }

@@ -33,13 +33,15 @@ final class SnapshotRunner: NSObject, WKNavigationDelegate {
         view.loadFileURL(index, allowingReadAccessTo: index.deletingLastPathComponent())
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        webView.evaluateJavaScript("\(setup); cat.cursor(300, 40); cat.key('KeyF', true); cat.state.ticks = 0; 1", completionHandler: nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            let probe = "JSON.stringify({rafPerSec: cat.state.ticks, head: cat.hitTest(171, 135), body: cat.hitTest(171, 240), empty: cat.hitTest(20, 20)})"
-            webView.evaluateJavaScript(probe) { result, _ in
-                print("page state after 1s:", result ?? "nil")
-                self.capture()
+    nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        assumeMain {
+            webView.evaluateJavaScript("\(setup); cat.cursor(300, 40); cat.key('KeyF', true); cat.state.ticks = 0; 1", completionHandler: nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                let probe = "JSON.stringify({rafPerSec: cat.state.ticks, head: cat.hitTest(171, 135), body: cat.hitTest(171, 240), empty: cat.hitTest(20, 20)})"
+                webView.evaluateJavaScript(probe) { result, _ in
+                    print("page state after 1s:", result ?? "nil")
+                    self.capture()
+                }
             }
         }
     }

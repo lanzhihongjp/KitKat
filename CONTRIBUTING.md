@@ -14,7 +14,7 @@ cd KitKat && git switch -c <分支名>
 | 改什么 | 需要 | 怎么跑 |
 |---|---|---|
 | `web/`（猫、键盘、动作，两端共用） | Python 3 | `python3 tools/serve.py`，浏览器打开 <http://127.0.0.1:8765/index.html?dev> |
-| `mac/` | macOS 13+、Xcode 命令行工具 | `sh mac/build.sh && open build/KitKat.app` |
+| `mac/` | macOS 12+、Xcode 命令行工具 | `sh mac/build.sh && open build/KitKat.app` |
 | `win/` | Node.js 22+、Rust | `cd win && npm ci && npm start`（安装包要在 Windows 上 `npm run dist`） |
 | `site/`（下载页） | Node.js 22+ | `node tools/site/build.js`，产物在 `_site/` |
 
