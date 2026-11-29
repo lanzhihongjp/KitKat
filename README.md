@@ -37,7 +37,7 @@ cargo build --release
 
 ## 说明
 
-这个版本不再包含 `web/` 前端、Windows 外壳或 Swift 代码。渲染用 Rust 的 `macroquad`，场景和交互都在 `src/main.rs`。
+这个版本不再包含 `web/` 前端、Windows 外壳或 Swift 代码。运行时是纯 Rust（macroquad），画面使用从原版演示提取并抠掉背景的 182 帧精灵表 `assets/cat-sprites.png`；状态机在 `src/main.rs`，根据打字、鼠标、睡眠、呼噜、生气等状态选帧。
 
 原始项目来源和许可声明见 [NOTICE.md](NOTICE.md)。本项目继续按 [GPL-3.0](LICENSE) 开源。
 

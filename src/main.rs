@@ -6,17 +6,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const CREAM: Color = Color::from_rgba(253, 249, 238, 255);
 const RIM: Color = Color::from_rgba(246, 243, 232, 255);
-const FUR: Color = Color::from_rgba(27, 27, 31, 255);
-const FUR_SOFT: Color = Color::from_rgba(46, 46, 52, 255);
-const INNER_EAR: Color = Color::from_rgba(226, 154, 160, 255);
 const GOLD: Color = Color::from_rgba(224, 179, 66, 255);
-const PINK: Color = Color::from_rgba(240, 150, 166, 255);
 const RED: Color = Color::from_rgba(198, 78, 74, 255);
-const KEYBOARD: Color = Color::from_rgba(48, 48, 54, 255);
-const KEYCAP: Color = Color::from_rgba(247, 245, 236, 255);
-const KEYEDGE: Color = Color::from_rgba(214, 210, 198, 255);
 const INK: Color = Color::from_rgba(38, 38, 42, 255);
-const WHISKER: Color = Color::from_rgba(236, 233, 222, 255);
 
 fn window_conf() -> Conf {
     Conf {
@@ -84,37 +76,14 @@ fn save_memory(m: &Memory) {
     let _ = fs::write(memory_path(), text);
 }
 
-struct Spring2 {
-    x: Vec2,
-    v: Vec2,
-    hz: f32,
-    damping: f32,
-}
-
-impl Spring2 {
-    fn new(x: Vec2, hz: f32, damping: f32) -> Self {
-        Self { x, v: Vec2::ZERO, hz, damping }
-    }
-    fn step(&mut self, target: Vec2, dt: f32) -> Vec2 {
-        let w = self.hz * std::f32::consts::TAU;
-        let n = ((dt * 240.0).ceil() as usize).max(1);
-        let h = dt / n as f32;
-        for _ in 0..n {
-            self.v += ((target - self.x) * (w * w) - self.v * (2.0 * self.damping * w)) * h;
-            self.x += self.v * h;
-        }
-        self.x
-    }
-}
-
 #[derive(Clone, Copy, PartialEq)]
-enum ActKind { Tilt, Ear, SlowBlink, Look, Tail, Groom, Oops, Nod }
+enum ActKind { Tilt, Ear, SlowBlink, Look, Tail, Groom }
 
 #[derive(Clone, Copy, PartialEq)]
 enum SceneKind { Push, Nudge, Stretch }
 
 #[derive(Clone, Copy)]
-struct Act { kind: ActKind, t0: f32, dur: f32, side: f32 }
+struct Act { t0: f32, dur: f32 }
 
 #[derive(Clone, Copy)]
 struct Scene { kind: SceneKind, t0: f32, dur: f32, caught: bool }
@@ -189,7 +158,7 @@ impl Cat {
             strokes: vec![], backs: vec![], annoy: 0.0, cross: false, cross_since: t, last_poke: t,
             asleep: false, sleep: 0.0, sleep_pose: 0, lie: 0.0, lying: false,
             nag: false, nag_since: t, nag_said: t, curious_until: t - 10.0, curious: 0.0,
-            petting: false, pet_start: t - 10.0, purr: 0.0, last_pet_down: t - 10.0, blink_ask: t - 10.0,
+            petting: false, pet_start: t - 10.0, purr: 0.0, last_pet_down: t - 10.0, blink_ask: -1.0,
             yawn_until: t - 10.0, stretch_until: t - 10.0, act: None, next_act: t + 5.0,
             scene: None, next_push: t + 25.0, clip: false, clip_t: t - 10.0,
             pomodoro: None, bubble: None, fx: vec![], flashes: HashMap::new(), last_key: "-".to_string(),
@@ -246,7 +215,7 @@ impl Cat {
                 while !self.backs.is_empty() && t - self.backs[0] > 1.6 { self.backs.remove(0); }
                 if self.backs.len() >= 5 {
                     self.backs.clear();
-                    self.act = Some(Act { kind: ActKind::Oops, t0: t, dur: 1.4, side: 1.0 });
+                    self.act = Some(Act { t0: t, dur: 1.4 });
                     self.fx("sweat", 470.0, 140.0, t, 1.4, 18.0, 4.0, -18.0);
                 }
             }
@@ -254,7 +223,7 @@ impl Cat {
                 self.fx("bang", 400.0, 480.0, t, 0.35, 30.0, 0.0, -10.0);
             }
             "S" if mods => {
-                self.act = Some(Act { kind: ActKind::Nod, t0: t + 0.05, dur: 0.7, side: 1.0 });
+                self.act = Some(Act { t0: t + 0.05, dur: 0.7 });
                 self.fx("check", 345.0, 160.0, t, 0.9, 20.0, 0.0, -16.0);
             }
             "C" if mods => {
@@ -311,9 +280,9 @@ impl Cat {
             self.sulk_until = t - 1.0;
             self.say("好吧，原谅你了", 2.4, t);
         }
-        if self.blink_ask < t {
-            self.blink_ask = t - 10.0;
-            self.act = Some(Act { kind: ActKind::SlowBlink, t0: t, dur: 1.8, side: 1.0 });
+        if self.blink_ask > 0.0 && t >= self.blink_ask {
+            self.blink_ask = -1.0;
+            self.act = Some(Act { t0: t, dur: 1.8 });
             self.mem.blinks += 1.0;
             self.mem.bond += 2.0;
         }
@@ -418,7 +387,7 @@ impl Cat {
             let kinds = [ActKind::Tilt, ActKind::Ear, ActKind::SlowBlink, ActKind::Look, ActKind::Tail, ActKind::Groom];
             let k = kinds[((t * 7.0) as usize) % kinds.len()];
             let dur = match k { ActKind::Groom => 2.6, ActKind::SlowBlink => 1.4, _ => 1.8 };
-            self.act = Some(Act { kind: k, t0: t, dur, side: if (t as u64) % 2 == 0 { 1.0 } else { -1.0 } });
+            self.act = Some(Act { t0: t, dur });
             self.next_act = t + 4.0 + ((t * 3.0) as f32 % 5.0);
         }
 
@@ -529,10 +498,8 @@ async fn main() {
     let font = load_ttf_font("/System/Library/Fonts/Supplemental/Arial Unicode.ttf")
         .await
         .expect("font");
+    let sprites = load_texture("assets/cat-sprites.png").await.expect("sprites");
     let mut cat = Cat::new();
-    let mut head = Spring2::new(vec2(400.0, 218.0), 3.0, 0.72);
-    let mut paw_l = Spring2::new(vec2(320.0, 414.0), 7.0, 0.65);
-    let mut paw_r = Spring2::new(vec2(480.0, 414.0), 7.0, 0.65);
     let mut prev_mouse = vec2(400.0, 200.0);
     let mut prev_tests: Vec<KeyCode> = vec![];
 
@@ -564,138 +531,46 @@ async fn main() {
         let petting = is_mouse_button_down(MouseButton::Left) && mouse.distance(vec2(400.0, 218.0)) < 105.0;
         cat.update(t, dt, mouse, mouse_speed, petting, mods);
 
-        let looking = (mouse - vec2(400.0, 218.0)).clamp_length(0.0, 260.0) / 260.0;
-        let act = cat.act;
-        let tilt = if let Some(a) = act { match a.kind { ActKind::Tilt => a.side * 10.0 * ((t - a.t0) / a.dur).sin(), _ => 0.0 } } else { 0.0 };
-        let hp = head.step(vec2(400.0 + looking.x * 9.0 + tilt, 218.0 + looking.y * 5.0 + cat.sleep * 8.0), dt);
-        let tap = cat.flashes.values().copied().fold(0.0f32, f32::max);
-        let knead = cat.purr * (t * 6.0).sin();
-        let stretch = if cat.scene.map(|s| s.kind == SceneKind::Stretch).unwrap_or(false) { 1.0 } else { 0.0 };
-        paw_l.step(vec2(320.0 - stretch * 40.0 + knead * 5.0, 410.0 + tap * 22.0 - stretch * 18.0), dt);
-        paw_r.step(vec2(480.0 + stretch * 40.0 - knead * 5.0, 410.0 + tap * 22.0 - stretch * 18.0), dt);
+        let typing = cat.flashes.values().any(|v| *v > 0.08);
+        let frame = if cat.cross {
+            120 + ((t * 12.0) as usize % 42)
+        } else if cat.nag || cat.asleep {
+            96 + ((t * 4.0) as usize % 18)
+        } else if cat.purr > 0.4 {
+            90 + ((t * 8.0) as usize % 24)
+        } else if typing {
+            12 + ((t * 16.0) as usize % 30)
+        } else if cat.curious > 0.4 || mouse_speed > 900.0 {
+            42 + ((t * 12.0) as usize % 48)
+        } else {
+            (t * 8.0) as usize % 12
+        };
+        let frame = frame.min(181);
+        let sx = (frame % 13) as f32 * 300.0;
+        let sy = (frame / 13) as f32 * 307.0;
 
         clear_background(CREAM);
-        ellipse(400.0, 575.0, 310.0, 15.0, Color::from_rgba(226, 219, 203, 255));
+        draw_texture_ex(
+            &sprites,
+            130.0,
+            20.0,
+            WHITE,
+            DrawTextureParams {
+                source: Some(Rect::new(sx, sy, 300.0, 307.0)),
+                dest_size: Some(vec2(540.0, 553.0)),
+                ..Default::default()
+            },
+        );
 
-        // Keyboard
-        round_rect(110.0, 430.0, 580.0, 142.0, 18.0, KEYEDGE);
-        round_rect(114.0, 434.0, 572.0, 134.0, 16.0, KEYBOARD);
-        let rows = [
-            ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
-            ["A", "S", "D", "F", "G", "H", "J", "K", "L", ""],
-            ["Z", "X", "C", "V", "B", "N", "M", "", "", ""],
-        ];
-        for (r, row) in rows.iter().enumerate() {
-            for (c, key) in row.iter().enumerate() {
-                if key.is_empty() { continue; }
-                let x = 132.0 + c as f32 * 54.0 + r as f32 * 8.0;
-                let y = 446.0 + r as f32 * 40.0;
-                let hot = cat.flashes.get(*key).copied().unwrap_or(0.0);
-                let col = Color::from_rgba(
-                    (247.0 - 23.0 * hot) as u8, (245.0 - 66.0 * hot) as u8, (236.0 - 170.0 * hot) as u8, 255,
-                );
-                round_rect(x, y, 44.0, 32.0, 7.0, KEYEDGE);
-                round_rect(x + 2.0, y + 1.0, 40.0, 28.0, 6.0, col);
-                label(key, x + 12.0, y + 22.0, 18.0, INK, &font);
-            }
-        }
-        round_rect(250.0, 526.0, 300.0, 30.0, 8.0, KEYEDGE);
-        round_rect(252.0, 527.0, 296.0, 26.0, 7.0, if cat.flashes.get("Space").copied().unwrap_or(0.0) > 0.0 { GOLD } else { KEYCAP });
-
-        // Cup
-        let tilt = cat.cup_tilt;
-        round_rect(cat.cup_x, 360.0, 46.0, 58.0, 10.0, Color::from_rgba(143, 208, 242, 255));
-        ellipse(cat.cup_x + 23.0, 363.0, 18.0 + tilt, 5.0, Color::from_rgba(120, 78, 50, 255));
-        thick_line(vec2(cat.cup_x + 42.0, 372.0), vec2(cat.cup_x + 58.0, 385.0), 5.0, Color::from_rgba(143, 208, 242, 255));
-
-        // Pose blend for lying on the keyboard
-        let lie = cat.lie;
-        let body_y = lerp(365.0, 470.0, lie);
-        let body_rx = lerp(136.0, 205.0, lie);
-        let body_ry = lerp(112.0, 58.0, lie);
-        let head_y = lerp(hp.y, 430.0, lie);
-
-        // Tail
-        let thump = if cat.cross { (t * 16.0).sin() * 28.0 } else { (t * (1.6 + cat.curious * 2.0)).sin() * 12.0 };
-        let tail0 = vec2(505.0 + lie * 30.0, body_y + 20.0);
-        let tail1 = vec2(585.0, body_y - 20.0 + thump * 0.3);
-        let tail2 = vec2(590.0, body_y - 95.0 + thump);
-        thick_line(tail0, tail1, 26.0, RIM);
-        thick_line(tail1, tail2, 26.0, RIM);
-        thick_line(tail0, tail1, 19.0, FUR);
-        thick_line(tail1, tail2, 19.0, FUR);
-
-        // All outlines first
-        ellipse(400.0, body_y, body_rx + 4.0, body_ry + 4.0, RIM);
-        ellipse(325.0, 445.0, 41.0, 21.0, RIM);
-        ellipse(475.0, 445.0, 41.0, 21.0, RIM);
-        draw_triangle(vec2(hp.x - 82.0, head_y - 55.0), vec2(hp.x - 66.0, head_y - 138.0), vec2(hp.x - 20.0, head_y - 72.0), RIM);
-        draw_triangle(vec2(hp.x + 82.0, head_y - 55.0), vec2(hp.x + 66.0, head_y - 138.0), vec2(hp.x + 20.0, head_y - 72.0), RIM);
-        ellipse(hp.x, head_y, 102.0, 94.0, RIM);
-
-        // Fur fills
-        ellipse(400.0, body_y, body_rx, body_ry, FUR);
-        ellipse(325.0, 443.0, 37.0, 18.0, FUR);
-        ellipse(475.0, 443.0, 37.0, 18.0, FUR);
-        draw_triangle(vec2(hp.x - 76.0, head_y - 58.0), vec2(hp.x - 62.0, head_y - 122.0), vec2(hp.x - 27.0, head_y - 70.0), FUR);
-        draw_triangle(vec2(hp.x + 76.0, head_y - 58.0), vec2(hp.x + 62.0, head_y - 122.0), vec2(hp.x + 27.0, head_y - 70.0), FUR);
-        draw_triangle(vec2(hp.x - 66.0, head_y - 65.0), vec2(hp.x - 57.0, head_y - 105.0), vec2(hp.x - 36.0, head_y - 70.0), INNER_EAR);
-        draw_triangle(vec2(hp.x + 66.0, head_y - 65.0), vec2(hp.x + 57.0, head_y - 105.0), vec2(hp.x + 36.0, head_y - 70.0), INNER_EAR);
-        ellipse(hp.x, head_y, 99.0, 91.0, FUR);
-
-        // Collar
-        thick_line(vec2(hp.x - 58.0, head_y + 104.0), vec2(hp.x + 58.0, head_y + 104.0), 9.0, RED);
-        ellipse(hp.x, head_y + 113.0, 9.0, 9.0, GOLD);
-
-        // Muzzle
-        ellipse(hp.x - 22.0, head_y + 38.0, 28.0, 19.0, RIM);
-        ellipse(hp.x + 22.0, head_y + 38.0, 28.0, 19.0, RIM);
-        ellipse(hp.x, head_y + 52.0, 24.0, 16.0, RIM);
-
-        // Face
-        let slow_blink = matches!(act, Some(a) if a.kind == ActKind::SlowBlink);
-        let closed = cat.sleep > 0.3 || slow_blink || cat.purr > 0.5 || t % 4.8 < 0.13;
-        if closed {
-            thick_line(vec2(hp.x - 52.0, head_y + 2.0), vec2(hp.x - 20.0, head_y + 2.0), 5.0, GOLD);
-            thick_line(vec2(hp.x + 20.0, head_y + 2.0), vec2(hp.x + 52.0, head_y + 2.0), 5.0, GOLD);
-        } else {
-            let dx = looking.x * 8.0;
-            let dy = looking.y * 5.0;
-            let ry = 25.0 + cat.curious * 6.0;
-            ellipse(hp.x - 36.0 + dx, head_y + 2.0 + dy, 19.0, ry, GOLD);
-            ellipse(hp.x + 36.0 + dx, head_y + 2.0 + dy, 19.0, ry, GOLD);
-            ellipse(hp.x - 36.0 + dx, head_y + 2.0 + dy, 5.0, 17.0 + cat.curious * 4.0, INK);
-            ellipse(hp.x + 36.0 + dx, head_y + 2.0 + dy, 5.0, 17.0 + cat.curious * 4.0, INK);
-        }
-        draw_triangle(vec2(hp.x - 8.0, head_y + 34.0), vec2(hp.x + 8.0, head_y + 34.0), vec2(hp.x, head_y + 44.0), PINK);
-        draw_line(hp.x, head_y + 44.0, hp.x, head_y + 54.0, 2.0, INK);
-        draw_line(hp.x, head_y + 54.0, hp.x - 10.0, head_y + 61.0, 2.0, INK);
-        draw_line(hp.x, head_y + 54.0, hp.x + 10.0, head_y + 61.0, 2.0, INK);
-        for s in [-1.0f32, 1.0f32] {
-            draw_line(hp.x + s * 62.0, head_y + 32.0, hp.x + s * 132.0, head_y + 20.0, 2.0, WHISKER);
-            draw_line(hp.x + s * 62.0, head_y + 40.0, hp.x + s * 134.0, head_y + 42.0, 2.0, WHISKER);
-            draw_line(hp.x + s * 62.0, head_y + 48.0, hp.x + s * 126.0, head_y + 66.0, 2.0, WHISKER);
-        }
-        if cat.cross {
-            label("><", hp.x - 14.0, head_y - 18.0, 22.0, RED, &font);
-        }
-        if cat.purr > 0.3 {
-            ellipse(hp.x - 72.0, head_y + 24.0, 13.0, 7.0, Color::from_rgba(240, 138, 138, 160));
-            ellipse(hp.x + 72.0, head_y + 24.0, 13.0, 7.0, Color::from_rgba(240, 138, 138, 160));
-        }
-
-        // Front paws
-        for p in [paw_l.x, paw_r.x] {
-            ellipse(p.x, p.y, 34.0, 20.0, RIM);
-            ellipse(p.x, p.y - 1.0, 31.0, 17.0, FUR);
-            draw_line(p.x - 8.0, p.y - 12.0, p.x - 8.0, p.y + 1.0, 2.0, FUR_SOFT);
-            draw_line(p.x + 8.0, p.y - 12.0, p.x + 8.0, p.y + 1.0, 2.0, FUR_SOFT);
-        }
+        // Cup (the original GIF has no desk prop)
+        round_rect(90.0, 360.0, 42.0, 54.0, 10.0, Color::from_rgba(143, 208, 242, 255));
+        ellipse(111.0, 363.0, 17.0, 5.0, Color::from_rgba(120, 78, 50, 255));
+        thick_line(vec2(130.0, 372.0), vec2(145.0, 384.0), 5.0, Color::from_rgba(143, 208, 242, 255));
 
         // Sleep Zs
         if cat.asleep && cat.sleep > 0.5 && t > cat.next_z {
             cat.next_z = t + 1.6;
-            cat.fx("z", hp.x + 70.0, head_y - 70.0, t, 1.8, 18.0, 8.0, -18.0);
+            cat.fx("z", 520.0, 90.0, t, 1.8, 18.0, 8.0, -18.0);
         }
 
         // Effects, bubble, HUD
@@ -712,11 +587,6 @@ async fn main() {
         let mode = if cat.nag { "休息提醒" } else if cat.cross { "生气" } else if cat.asleep { "睡觉" } else if cat.purr > 0.5 { "呼噜" } else if cat.curious > 0.5 { "好奇" } else { "醒着" };
         label(&format!("{}  keys {}  pets {}  bond {}", mode, cat.mem.keys as u64, cat.mem.pets as u64, cat.mem.bond as u64), 24.0, 34.0, 18.0, INK, &font);
         label("F1烦 F2睡 F3推杯 F4休息 F5哈欠 F6找玩 F7呼噜 F8番茄", 24.0, 62.0, 15.0, INK, &font);
-
-        // Pointer
-        thick_line(vec2(mouse.x - 45.0, mouse.y + 55.0), mouse, 1.5, INK);
-        ellipse(mouse.x, mouse.y, 10.0, 7.0, WHISKER);
-        ellipse(mouse.x, mouse.y, 4.0, 3.0, INK);
 
         next_frame().await;
     }
