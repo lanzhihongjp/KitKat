@@ -1,13 +1,13 @@
 #!/bin/sh
 # Builds a universal (Apple silicon + Intel) build/KitKat.app at the repo root. Usage: sh mac/build.sh
-# macOS 13 is the floor: the x86_64 Swift compatibility libraries are not shipped for 12.
+# Experimental macOS 12 deployment target using the CLT Swift compatibility libraries.
 set -eu
 cd "$(dirname "$0")/.."
 APP=build/KitKat.app
 rm -rf "$APP" build/arch
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/web" build/arch
 for arch in arm64 x86_64; do
-    xcrun swiftc -O -swift-version 5 -target "$arch-apple-macosx13.0" \
+    xcrun swiftc -O -swift-version 5 -target "$arch-apple-macosx12.0" \
         -framework Cocoa -framework WebKit -o "build/arch/KitKat-$arch" mac/*.swift
 done
 lipo -create build/arch/KitKat-arm64 build/arch/KitKat-x86_64 -output "$APP/Contents/MacOS/KitKat"
