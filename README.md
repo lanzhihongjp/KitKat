@@ -37,7 +37,7 @@ cargo build --release
 
 退出：`Cmd+Q` 或 `Esc`；隐藏：`Cmd+H` / `Cmd+W`。
 
-原版功能逐项梳理和当前状态见 [FEATURES.md](FEATURES.md)。
+原版功能逐项梳理和当前状态见 [FEATURES.md](FEATURES.md)；更详细的源码审计见 [ORIGINAL_FEATURES_AUDIT.md](ORIGINAL_FEATURES_AUDIT.md)。
 
 ## 说明
 
