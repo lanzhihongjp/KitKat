@@ -37,7 +37,7 @@ cargo build --release
 
 退出：`Cmd+Q` 或 `Esc`；隐藏：`Cmd+H` / `Cmd+W`。
 
-原版功能逐项梳理和当前状态见 [FEATURES.md](FEATURES.md)；更详细的源码审计见 [ORIGINAL_FEATURES_AUDIT.md](ORIGINAL_FEATURES_AUDIT.md)。
+原版功能逐项梳理和当前状态见 [FEATURES.md](FEATURES.md)；更详细的源码审计见 [ORIGINAL_FEATURES_AUDIT.md](ORIGINAL_FEATURES_AUDIT.md)。复刻需求、架构和 agent team 工作流在 [docs/agent-team](docs/agent-team) 与 [REPLICATION_SPEC.md](REPLICATION_SPEC.md)。
 
 ## 说明
 
