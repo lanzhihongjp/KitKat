@@ -1,7 +1,7 @@
 // The Windows host for the web scene in ../web. Mirrors the mac build's mac/App.swift and
 // mac/AppMenu.swift: a transparent, click-through floating window reports the pointer to the page,
 // forwards global keyboard and mouse input, and offers the same tray menu. The page is drawn by
-// the system WebView2, so the app ships no browser of its own. tauri-plugin-updater handles updates.
+// the system WebView2, so the app ships no browser of its own. Updates are disabled in this fork.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod autostart;
@@ -31,7 +31,6 @@ use tauri::{
     AppHandle, LogicalSize, Manager, PhysicalPosition, RunEvent, Webview, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, Wry,
 };
-use tauri_plugin_updater::{Update, UpdaterExt};
 
 use autostart::Mode;
 use hook::{Button, Input};
@@ -49,7 +48,7 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 const TRAY: &str = "tray";
 const DEV: bool = cfg!(debug_assertions);
 /// tauri.conf.json `identifier`, which names the app data folder in %APPDATA%.
-const IDENTIFIER: &str = "com.ellobok.keycat";
+const IDENTIFIER: &str = "dev.lanzhihongjp.kitkat";
 
 // The web scene talks to its host through `window.webkit.messageHandlers.<name>.postMessage`,
 // the WKWebView bridge the mac build uses. Recreate that shape on top of Tauri IPC so web/ stays
@@ -63,16 +62,6 @@ const BRIDGE: &str = r#"(() => {
 })();"#;
 
 // MARK: State
-
-#[derive(Clone, PartialEq)]
-enum UpdateState {
-    Idle,
-    Checking,
-    Downloading(String, u32),
-    Ready(String),
-    Current,
-    Failed,
-}
 
 struct Drag {
     label: &'static str,
@@ -113,8 +102,6 @@ struct Host {
     held: HashMap<u32, Held>,
     last_held_check: Instant,
     autostart: Mode,
-    update: UpdateState,
-    downloaded: Option<(Update, Vec<u8>)>,
     /// Not remembered across restarts: a pomodoro started yesterday is over.
     pomodoro: bool,
     /// A cat window could not be made, or its page never answered (see watch_page).
@@ -414,7 +401,7 @@ fn create_panel(app: &AppHandle, label: &'static str) -> tauri::Result<()> {
     let size = window_size(scale);
     host(app).cats.insert(label, Cat::new());
     let panel = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
-        .title("KeyCat")
+        .title("KitKat")
         .inner_size(size.width, size.height)
         .visible(false)
         .decorations(false)
@@ -930,17 +917,7 @@ fn toggle(app: &AppHandle, text: &str, key: &str, on: bool) -> tauri::Result<Ite
 
 fn update_item(app: &AppHandle) -> tauri::Result<Item> {
     let version = app.package_info().version.to_string();
-    if DEV {
-        return note(app, &format!("开发模式 v{version}"));
-    }
-    match host(app).update.clone() {
-        UpdateState::Ready(new) => action(app, "update:install", &format!("重启并更新到 v{new}")),
-        UpdateState::Downloading(_, percent) => note(app, &format!("正在下载更新 {percent}%")),
-        UpdateState::Checking => note(app, "正在检查更新…"),
-        UpdateState::Current => note(app, &format!("已是最新版本 v{version}")),
-        UpdateState::Failed => action(app, "update:check", "检查更新失败，点击重试"),
-        UpdateState::Idle => action(app, "update:check", "检查更新…"),
-    }
+    note(app, &format!("v{version}"))
 }
 
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
@@ -1078,7 +1055,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         items.push(note(app, "猫的页面未加载（详见 log.txt）")?);
     }
     items.push(separator(app)?);
-    items.push(action(app, "quit", "退出 KeyCat")?);
+    items.push(action(app, "quit", "退出 KitKat")?);
     let refs: Vec<&dyn IsMenuItem<Wry>> = items.iter().map(|item| item.as_ref()).collect();
     Menu::with_items(app, &refs)
 }
@@ -1155,10 +1132,6 @@ fn on_menu(app: &AppHandle, id: &str) {
                     let _ = if show { window.show() } else { window.hide() };
                 }
             }
-            "update:check" => {
-                tauri::async_runtime::spawn(check_for_updates(app.clone(), true));
-            }
-            "update:install" => install_update(app),
             "quit" => app.exit(0),
             _ => {}
         }
@@ -1168,7 +1141,7 @@ fn on_menu(app: &AppHandle, id: &str) {
 
 // MARK: Administrator mode
 
-/// How start at login has to work for the way KeyCat runs now. A copy outside Program Files
+/// How start at login has to work for the way KitKat runs now. A copy outside Program Files
 /// keeps the Run key even as administrator; it then asks at login through the UAC prompt.
 fn autostart_mode(app: &AppHandle) -> Mode {
     if host(app).settings().run_as_admin && elevate::is_elevated() && autostart::task_allowed() {
@@ -1206,8 +1179,8 @@ fn sync_autostart(app: &AppHandle) {
     }
 }
 
-/// Turning it on restarts KeyCat elevated behind the UAC prompt; turning it off takes effect the
-/// next time KeyCat starts, since an elevated program cannot drop its rights.
+/// Turning it on restarts KitKat elevated behind the UAC prompt; turning it off takes effect the
+/// next time KitKat starts, since an elevated program cannot drop its rights.
 fn toggle_admin(app: &AppHandle) {
     let on = !host(app).settings().run_as_admin;
     host(app).store.set("runAsAdmin", json!(on));
@@ -1241,7 +1214,7 @@ fn prepare_launch() -> bool {
     }
     let Some(dir) = std::env::var_os("APPDATA") else { return true };
     let store = Store::open(PathBuf::from(dir).join(IDENTIFIER).join("settings.json"));
-    // Declined, KeyCat still runs, just without key presses from elevated windows.
+    // Declined, KitKat still runs, just without key presses from elevated windows.
     store.get("runAsAdmin") != Some(&Value::Bool(true)) || (!autostart::run_task() && elevate::relaunch("").is_err())
 }
 
@@ -1261,7 +1234,7 @@ fn open_settings(app: &AppHandle) {
         .unwrap_or(860.0)
         .min(860.0);
     let built = WebviewWindowBuilder::new(app, SETTINGS, WebviewUrl::App("settings.html".into()))
-        .title("KeyCat 调节")
+        .title("KitKat 调节")
         .inner_size(420.0, height)
         .resizable(false)
         .maximizable(false)
@@ -1292,7 +1265,7 @@ fn open_stats(app: &AppHandle) {
         return;
     }
     let built = WebviewWindowBuilder::new(app, STATS, WebviewUrl::App("stats.html".into()))
-        .title("KeyCat 今日小结")
+        .title("KitKat 今日小结")
         .inner_size(380.0, 720.0)
         .resizable(false)
         .maximizable(false)
@@ -1322,7 +1295,7 @@ fn stats_memory_changed(app: &AppHandle) {
     }
 }
 
-/// Saves a picture the page made (拍一张, the 今日小结 card) into Pictures\KeyCat and shows it in
+/// Saves a picture the page made (拍一张, the 今日小结 card) into Pictures\KitKat and shows it in
 /// Explorer.
 fn save_picture(app: &AppHandle, name: &str, base64: &str) {
     let safe = name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-");
@@ -1331,7 +1304,7 @@ fn save_picture(app: &AppHandle, name: &str, base64: &str) {
         return;
     }
     let Some(bytes) = decode_base64(base64) else { return };
-    let Ok(dir) = app.path().picture_dir().map(|dir| dir.join("KeyCat")) else { return };
+    let Ok(dir) = app.path().picture_dir().map(|dir| dir.join("KitKat")) else { return };
     let path = dir.join(&safe);
     match fs::create_dir_all(&dir).and_then(|_| fs::write(&path, bytes)) {
         Ok(()) => {
@@ -1397,7 +1370,7 @@ fn reveal(path: &std::path::Path) {
 #[cfg(not(windows))]
 fn reveal(_path: &std::path::Path) {}
 
-// MARK: Status & updates
+// MARK: Status
 
 fn start_status_reports(app: &AppHandle) {
     let app = app.clone();
@@ -1431,126 +1404,6 @@ fn write_status(app: &AppHandle, ticks: f64) {
     let _ = fs::write(data_dir().join("status.txt"), line);
 }
 
-fn set_update(app: &AppHandle, state: UpdateState) {
-    let changed = {
-        let mut h = host(app);
-        let changed = h.update != state;
-        h.update = state;
-        changed
-    };
-    if changed {
-        refresh_menu(app);
-    }
-}
-
-/// The check gives up after 10 s, so a network that cannot reach GitHub (common in mainland
-/// China) fails fast instead of hanging in 正在检查更新…. The download gets longer, a few MB on
-/// a slow line.
-const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_secs(10);
-const UPDATE_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(10 * 60);
-
-/// Checks for a new version and downloads it. `manual` is a click on 检查更新…: only then does a
-/// failure show in the menu. The timed checks fail quietly and are retried sooner (see
-/// start_update_checks). Returns false if the check or the download failed.
-async fn check_for_updates(app: AppHandle, manual: bool) -> bool {
-    if DEV {
-        return true;
-    }
-    {
-        let mut h = host(&app);
-        if matches!(h.update, UpdateState::Checking | UpdateState::Downloading(..) | UpdateState::Ready(_)) {
-            return true;
-        }
-        h.update = UpdateState::Checking;
-    }
-    refresh_menu(&app);
-    let failed = if manual { UpdateState::Failed } else { UpdateState::Idle };
-    let found = match app.updater_builder().timeout(UPDATE_CHECK_TIMEOUT).build() {
-        Ok(updater) => updater.check().await,
-        Err(error) => Err(error),
-    };
-    let mut update = match found {
-        Ok(Some(update)) => update,
-        Ok(None) => {
-            set_update(&app, UpdateState::Current);
-            return true;
-        }
-        Err(error) => {
-            log(&format!("update check failed: {error}"));
-            set_update(&app, failed);
-            return false;
-        }
-    };
-    update.timeout = Some(UPDATE_DOWNLOAD_TIMEOUT);
-    let version = update.version.clone();
-    log(&format!("update {version} available"));
-    set_update(&app, UpdateState::Downloading(version.clone(), 0));
-    let (progress_app, progress_version) = (app.clone(), version.clone());
-    let mut received = 0u64;
-    let downloaded = update
-        .download(
-            move |chunk, total| {
-                received += chunk as u64;
-                if let Some(total) = total.filter(|total| *total > 0) {
-                    let percent = (received * 100 / total).min(100) as u32;
-                    set_update(&progress_app, UpdateState::Downloading(progress_version.clone(), percent));
-                }
-            },
-            || {},
-        )
-        .await;
-    match downloaded {
-        Ok(bytes) => {
-            log(&format!("update {version} downloaded"));
-            host(&app).downloaded = Some((update, bytes));
-            set_update(&app, UpdateState::Ready(version.clone()));
-            if let Some(tray) = app.tray_by_id(TRAY) {
-                let _ = tray.set_tooltip(Some(format!("KeyCat：v{version} 已下载，可从菜单重启更新")));
-            }
-            true
-        }
-        Err(error) => {
-            log(&format!("update download failed: {error}"));
-            set_update(&app, failed);
-            false
-        }
-    }
-}
-
-/// Runs the downloaded installer, which closes this process and starts the new version.
-fn install_update(app: &AppHandle) {
-    let Some((update, bytes)) = host(app).downloaded.take() else { return };
-    log(&format!("installing update {}", update.version));
-    if let Err(error) = update.install(bytes) {
-        log(&format!("update install failed: {error}"));
-        set_update(app, UpdateState::Failed);
-    }
-}
-
-fn start_update_checks(app: &AppHandle) {
-    let app = app.clone();
-    thread::spawn(move || {
-        const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
-        thread::sleep(Duration::from_secs(15));
-        // After a failure the next try comes in 30 min, then 1 h, 2 h, 4 h, and from then on
-        // every 6 h as usual, so a short outage is caught up soon and a blocked network is not
-        // asked over and over.
-        let mut retry = Duration::from_secs(30 * 60);
-        loop {
-            let wait = if tauri::async_runtime::block_on(check_for_updates(app.clone(), false)) {
-                retry = Duration::from_secs(30 * 60);
-                EVERY
-            } else {
-                let wait = retry;
-                retry = (retry * 2).min(EVERY);
-                log(&format!("next update check in {} min", wait.as_secs() / 60));
-                wait
-            };
-            thread::sleep(wait);
-        }
-    });
-}
-
 // MARK: Lifecycle
 
 fn setup(app: &AppHandle) -> tauri::Result<()> {
@@ -1569,12 +1422,10 @@ fn setup(app: &AppHandle) -> tauri::Result<()> {
         held: HashMap::new(),
         last_held_check: Instant::now(),
         autostart: if DEV { Mode::Off } else { autostart::current() },
-        update: UpdateState::Idle,
-        downloaded: None,
         pomodoro: false,
         page_failed: false,
     }));
-    // Without its window KeyCat still starts, so the tray menu can say what went wrong.
+    // Without its window KitKat still starts, so the tray menu can say what went wrong.
     if let Err(error) = create_panel(app, PANEL) {
         log(&format!("{PANEL} failed: {error}"));
         host(app).page_failed = true;
@@ -1585,13 +1436,12 @@ fn setup(app: &AppHandle) -> tauri::Result<()> {
     }
     TrayIconBuilder::with_id(TRAY)
         .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
-        .tooltip("KeyCat")
+        .tooltip("KitKat")
         .show_menu_on_left_click(true)
         .build(app)?;
     start_pump(app);
     // Built after the hook came up, so a failed hook shows in the menu.
     rebuild_menu(app);
-    start_update_checks(app);
     sync_autostart(app);
     log(&format!("started v{} elevated={}", app.package_info().version, elevate::is_elevated()));
     Ok(())
@@ -1607,12 +1457,11 @@ fn main() {
                 let _ = panel.show();
             }
         }))
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![host_message])
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
         .setup(|app| Ok(setup(app.handle())?))
         .build(tauri::generate_context!())
-        .expect("failed to start KeyCat")
+        .expect("failed to start KitKat")
         .run(|_app, event| {
             // The app lives in the tray; closing the settings window must not quit it.
             if let RunEvent::ExitRequested { api, code: None, .. } = event {

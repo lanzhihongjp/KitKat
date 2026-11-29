@@ -12,7 +12,7 @@ const out = path.resolve(process.argv[2] || path.join(root, '_site'));
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(path.join(root, 'site'), out, { recursive: true });
-fs.copyFileSync(path.join(root, 'assets/keycat.gif'), path.join(out, 'keycat.gif'));
+fs.copyFileSync(path.join(root, 'assets/kitkat.gif'), path.join(out, 'kitkat.gif'));
 
 const html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);

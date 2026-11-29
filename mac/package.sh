@@ -1,7 +1,6 @@
 #!/bin/sh
-# Builds the universal app and packs dist/KeyCat-macOS.zip for a GitHub release, plus
-# dist/latest-mac.json, which installed copies read to update themselves (mac/Updater.swift).
-# The asset names stay fixed so github.com/.../releases/latest/download/<name> keeps working.
+# Builds the universal app and packs dist/KitKat-macOS.zip plus its SHA-256.
+# This fork has no automatic updater, so no update manifest is generated.
 # Usage: sh mac/package.sh
 set -eu
 cd "$(dirname "$0")/.."
@@ -9,19 +8,7 @@ sh mac/build.sh
 rm -rf dist
 mkdir -p dist
 # ditto keeps the bundle's symlinks and permission bits intact; zip(1) would flatten them.
-ditto -c -k --keepParent build/KeyCat.app dist/KeyCat-macOS.zip
-# Hash from inside dist/ so `shasum -c KeyCat-macOS.zip.sha256` works next to the download.
-(cd dist && shasum -a 256 KeyCat-macOS.zip | tee KeyCat-macOS.zip.sha256)
-VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' mac/Info.plist)"
-BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' mac/Info.plist)"
-SHA="$(cut -d' ' -f1 dist/KeyCat-macOS.zip.sha256)"
-cat > dist/latest-mac.json <<EOF
-{
-  "version": "$VERSION",
-  "build": $BUILD,
-  "url": "https://github.com/ElloboDK/KeyCat/releases/download/v$VERSION/KeyCat-macOS.zip",
-  "sha256": "$SHA"
-}
-EOF
-cat dist/latest-mac.json
+ditto -c -k --keepParent build/KitKat.app dist/KitKat-macOS.zip
+# Hash from inside dist/ so `shasum -c KitKat-macOS.zip.sha256` works next to the download.
+(cd dist && shasum -a 256 KitKat-macOS.zip | tee KitKat-macOS.zip.sha256)
 ls -lh dist

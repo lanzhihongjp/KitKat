@@ -4,13 +4,13 @@ name: Pages
 # under cat/ as the page's live demo, the README gif), adds stats.json with the download count
 # and deploys it to GitHub Pages. Runs again every few hours, so stats.json stays close to the
 # live count the page also asks for. Pull requests only build it, as a check. Only
-# ElloboDK/KeyCat deploys; anywhere else it runs nothing but those checks.
+# lanzhihongjp/KitKat deploys; anywhere else it runs nothing but those checks.
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'web/**', 'assets/keycat.gif', 'tools/site/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'web/**', 'assets/kitkat.gif', 'tools/site/**', '.github/workflows/pages.yml']
   pull_request:
-    paths: ['site/**', 'web/**', 'assets/keycat.gif', 'tools/site/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'web/**', 'assets/kitkat.gif', 'tools/site/**', '.github/workflows/pages.yml']
   schedule:
     - cron: '17 */3 * * *'
   workflow_dispatch:
@@ -29,7 +29,7 @@ concurrency:
 # (actions/deploy-pages#451). A job boundary gives the lookup seconds instead.
 jobs:
   build:
-    if: github.repository == 'ElloboDK/KeyCat' || github.event_name == 'pull_request'
+    if: github.repository == 'lanzhihongjp/KitKat' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

@@ -6,8 +6,8 @@ set -eu
 cd "$(dirname "$0")/.."
 APP="$1"
 DIR="$PWD/signing"
-KC="$DIR/KeyCat.keychain-db"
-NAME="KeyCat Local Signing"
+KC="$DIR/KitKat.keychain-db"
+NAME="KitKat Local Signing"
 if [ ! -f "$KC" ]; then
     mkdir -p "$DIR"
     ( umask 077; openssl rand -hex 16 > "$DIR/password" )
@@ -31,4 +31,4 @@ ORIGINAL="$(security list-keychains -d user | sed 's/^ *"//; s/"$//')"
 restore() { echo "$ORIGINAL" | tr '\n' '\0' | xargs -0 security list-keychains -d user -s; }
 trap restore EXIT
 echo "$ORIGINAL" | tr '\n' '\0' | xargs -0 security list-keychains -d user -s "$KC"
-codesign --force --sign "$HASH" --keychain "$KC" --identifier com.local.keycat "$APP"
+codesign --force --sign "$HASH" --keychain "$KC" --identifier dev.lanzhihongjp.kitkat "$APP"

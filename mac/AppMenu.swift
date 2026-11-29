@@ -92,7 +92,7 @@ extension AppDelegate {
         }
         menu.addItem(updateItem())
         menu.addItem(.separator())
-        menu.addItem(item("退出 KeyCat") { _ in NSApp.terminate(nil) })
+        menu.addItem(item("退出 KitKat") { _ in NSApp.terminate(nil) })
     }
 
     /// The cat itself: coat and size first, then the details.
@@ -147,18 +147,10 @@ extension AppDelegate {
         return parent
     }
 
-    /// Same wording as the Windows tray. 重启 swaps the new app in on the way out (applicationWillTerminate).
+    /// Version only: this fork has no automatic updater.
     private func updateItem() -> NSMenuItem {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        guard updater.enabled else { return note("v\(version)（不在「应用程序」文件夹里，不自动更新）") }
-        switch updater.state {
-        case .ready(let new): return item("重启并更新到 v\(new)") { $0.relaunch() }
-        case .downloading: return note("正在下载更新…")
-        case .checking: return note("正在检查更新…")
-        case .current: return note("已是最新版本 v\(version)")
-        case .failed: return item("检查更新失败，点击重试") { $0.updater.check() }
-        case .idle: return item("检查更新…") { $0.updater.check() }
-        }
+        return note("v\(version)")
     }
 
     private func note(_ title: String) -> NSMenuItem {

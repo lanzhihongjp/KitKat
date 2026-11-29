@@ -31,7 +31,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let defaults = UserDefaults.standard
     lazy var settings = SettingsWindow(app: self)
     lazy var stats = StatsWindow(app: self)
-    lazy var updater = Updater(app: self)
 
     var scale: CGFloat {
         get { CGFloat(defaults.object(forKey: "catScale") as? Double ?? 0.9) }
@@ -169,11 +168,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
-        updater.start()
-    }
-
-    func applicationWillTerminate(_ notification: Notification) {
-        updater.install()
     }
 
     /// Adds or removes the second cat, next to the main one.
@@ -208,10 +202,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// ~/Library/Application Support/KeyCat/<name>, creating the folder if needed.
+    /// ~/Library/Application Support/KitKat/<name>, creating the folder if needed.
     func supportFile(_ name: String) -> URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("KeyCat")
+            .appendingPathComponent("KitKat")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent(name)
     }
@@ -311,12 +305,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Saves a picture the page made into ~/Pictures/KeyCat and shows it in Finder.
+    /// Saves a picture the page made into ~/Pictures/KitKat and shows it in Finder.
     func saveToPictures(name: String, base64: String) {
         let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         guard ["gif", "png"].contains((safe as NSString).pathExtension.lowercased()), !safe.hasPrefix("."),
               let data = Data(base64Encoded: base64) else { return }
-        let dir = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0].appendingPathComponent("KeyCat")
+        let dir = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0].appendingPathComponent("KitKat")
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let url = dir.appendingPathComponent(safe)
@@ -417,10 +411,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func explainPermission() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "KeyCat 需要「输入监控」权限才能跟着你敲键盘"
-        alert.informativeText = "请在「系统设置 › 隐私与安全性 › 输入监控」里打开 KeyCat。"
-            + "如果列表里已有 KeyCat 但打开后仍没反应，先用「−」删掉它，再重新打开 KeyCat 授权。"
-            + "KeyCat 只用按键位置驱动动画，不记录你输入的内容。"
+        alert.messageText = "KitKat 需要「输入监控」权限才能跟着你敲键盘"
+        alert.informativeText = "请在「系统设置 › 隐私与安全性 › 输入监控」里打开 KitKat。"
+            + "如果列表里已有 KitKat 但打开后仍没反应，先用「−」删掉它，再重新打开 KitKat 授权。"
+            + "KitKat 只用按键位置驱动动画，不记录你输入的内容。"
         alert.addButton(withTitle: "打开系统设置")
         alert.addButton(withTitle: "稍后")
         if alert.runModal() == .alertFirstButtonReturn { openPrivacy() }
@@ -430,7 +424,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem?.button?.title = keyboardAllowed ? "🐈‍⬛" : "🐈‍⬛⚠️"
     }
 
-    /// Troubleshooting line in ~/Library/Application Support/KeyCat/status.txt:
+    /// Troubleshooting line in ~/Library/Application Support/KitKat/status.txt:
     /// keyboard permission and how many animation frames the page drew in the last second.
     func reportStatus() {
         main.js("cat.state.ticks = 0; 1")

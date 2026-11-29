@@ -1,75 +1,99 @@
-# KeyCat
+# KitKat
 
-一只趴在键盘上的桌面猫：你打字它伸爪按键，动鼠标它扭头看，摸头会呼噜，没人理会睡着，被烦到会用尾巴捶桌。支持 macOS 13+ 和 Windows 10+，除了从 GitHub 检查和下载更新，不联网。
+一只趴在键盘上的桌面猫：你打字它伸爪按键，动鼠标它扭头看；摸摸头会眯眼，没人理就睡着，被烦到了会用尾巴捶桌。
 
-![KeyCat](assets/keycat-tour.gif)
+> 本项目是从 KeyCat 的历史 GPL-3.0 源码快照 fork 而来，由 `lanzhihongjp` 独立修改和维护。
+> 与 ElloboDK 及官方 KeyCat 没有任何关联。项目名 “KitKat” 也与任何食品品牌无关。
 
-下载页：<https://ellobodk.github.io/KeyCat/>，会按访问者的系统给出对应的安装包，页面上的猫可以直接用键盘鼠标逗。
+![KitKat](assets/kitkat-tour.gif)
 
-## 安装
+## 下载与安装
 
-**macOS**：在终端执行
+安装包发布在本仓库的 [Releases](https://github.com/lanzhihongjp/KitKat/releases)。目前支持：
 
-```sh
-curl -L -o /tmp/KeyCat-macOS.zip https://github.com/ElloboDK/KeyCat/releases/latest/download/KeyCat-macOS.zip \
-  && unzip -qo /tmp/KeyCat-macOS.zip -d /Applications && open /Applications/KeyCat.app
-```
+- **macOS 13+**（Intel / Apple Silicon 通用二进制）
+- **Windows 10 / 11**（x64，WebView2）
 
-首次启动需在「系统设置 → 隐私与安全性 → 输入监控」里允许 KeyCat，然后重启应用。它只读取哪个键被按下，不记录输入内容。手动从浏览器下载时，若提示「已损坏」，执行 `xattr -dr com.apple.quarantine /Applications/KeyCat.app`。装在「应用程序」文件夹里的 KeyCat 会自动更新：启动 15 秒后和之后每 6 小时检查一次，有新版就在后台下载，退出时替换，也可以在菜单里点「重启并更新」。1.0.2 及更早的版本没有这个功能，需要用上面的命令重装一次。
-
-**Windows**：从 [Releases](https://github.com/ElloboDK/KeyCat/releases/latest) 下载 `KeyCat-Windows-Setup.exe` 运行。SmartScreen 拦截时点「更多信息 → 仍要运行」。安装包只有几 MB，猫由系统自带的 WebView2 绘制，极少数没装 WebView2 的 Win10 会在安装时自动下载。KeyCat 装在 `C:\Program Files\KeyCat`，安装和每次自动更新都会弹一次 UAC（已经以管理员身份运行时不弹）。1.0.4 及以前装在用户目录里的旧版会自动升级过来并保留设置。
-
-## 使用
-
-猫住在菜单栏（Windows 是托盘）。右键猫或点图标打开菜单。最上面是番茄钟、今日小结和拍动图；「外观」管猫的样子（毛色、大小、眼睛、手套颜色（黑猫默认黑手套）、项圈等，暹罗和布偶还可以打开「重点色柔和渐变」）；「桌面」管键盘颜色、鼠标线、桌上的杯子和透明度（猫挡住字时调低一点）；「习性」管多久睡着、呼噜声，在其中的「调节反应…」里选性格（高冷、粘人、暴躁、胆小），或者逐项调整烦躁、好奇、呼噜、休息提醒和番茄钟，底下的按钮可以让它当场演示各种动作。按住猫身体可以拖动位置。直播或录屏时可以打开「鼠标穿透」，点击会直接落到猫下面的窗口，猫照常显示和反应，这时菜单只能从菜单栏或托盘图标打开。
-
-它自己也会找事做：闲着时会盯上旁边的杯子，看你一眼，举着爪子试探几下再推下去（推到一半被你动鼠标撞见，它会僵住，然后要么若无其事地收回爪子，要么当着你的面推下去）；睡醒会打哈欠、伸懒腰；睡着后太久没人理，就扑到键盘上趴成圆圆一团，两只前爪搭在键盘两头、脸埋在中间睡，睡熟了爪子还会抽动一下。摸头一会儿它会呼噜、踩奶（声音默认关，在菜单里打开）；双击猫头等于对它慢眨眼，它可能眨回来。几种快捷键它认得：连按退格会冒汗，保存会点头，复制时它把东西举在头顶，粘贴时放下。
-
-照顾你的部分：连续工作 50 分钟左右，它会扑到键盘上提醒你休息：先撅着屁股、翘着尾巴盯住键盘，再整只趴下霸占键盘、圆眼睛看着你；你还要打字，它会举起一只爪子亮出肉垫拦你、眨一只眼；你停手一阵，它会眯起眼自己啪嗒啪嗒乱按几个键。离开一会儿或摸摸它（再给你 10 分钟）就会下来；深夜还在用电脑，它会犯困、催你睡觉；菜单里可以开始番茄钟，专注时它安静陪着。圣诞、万圣节、春节和你们认识的纪念日，它会换上帽子或围巾，冬天会缩成一团。几天没见面它会生闷气，摸一会儿就好。
-
-菜单里的「今日小结…」显示今天按了多少键（每 300 下换一条小鱼干）、摸了几次、睡了多久、你们的关系到了哪一级，可以存成图片。「拍一张动图」录 3 秒 GIF。两种图片都存在「图片/KeyCat」文件夹。KeyCat 只记这些次数，不记按了哪些键。
-
-「第二只猫」可以再养一只，两只会互相看、互相拍，也可以分工：一只打字，一只管鼠标。
-
-Windows 上很多游戏以管理员身份运行，普通权限的 KeyCat 收不到发给它们的按键，猫就不动了。在菜单里打开「以管理员身份运行」，KeyCat 会弹出 UAC 授权并以管理员身份重启。开机自启这时改用计划任务，登录时直接以管理员身份启动，不弹 UAC；手动启动也会经由这个计划任务，同样不弹。计划任务只认装在 Program Files 里的 KeyCat，因为那个目录只有管理员能改，别的程序没法把它换掉再借计划任务拿到管理员权限；从别处运行的副本开机时照常弹 UAC。从 1.0.4 及以前升级上来后第一次启动会再弹一次 UAC，之后恢复不弹。没开开机自启时没有计划任务，每次手动启动都会弹 UAC。关掉这个选项后，要等 KeyCat 下次启动才恢复成普通权限。以管理员身份运行时，普通权限的程序按窗口抓不到猫（Windows 不让低权限程序读高权限窗口的画面），录屏请用整屏采集。独占全屏的游戏会盖住所有窗口，这种情况下猫本身就看不到，请把游戏改成无边框窗口模式。
-
-## 构建
+macOS 也可以从终端安装：
 
 ```sh
-python3 tools/serve.py   # 只看猫：浏览器打开 http://127.0.0.1:8765/index.html?dev
-
-sh mac/build.sh          # → build/KeyCat.app（通用二进制，需 Xcode 命令行工具）
-sh mac/package.sh        # → dist/KeyCat-macOS.zip + .sha256 + latest-mac.json
-
-cd win && npm ci
-npm start                # 本机调试，macOS 上也能跑
-npm run dist             # → win/target/release/bundle/nsis/KeyCat_<版本>_x64-setup.exe（需 Rust 和 Node.js 22+，在 Windows 上执行）
-
-node tools/site/build.js # 下载页 → _site/
+curl -L -o /tmp/KitKat-macOS.zip \
+  https://github.com/lanzhihongjp/KitKat/releases/latest/download/KitKat-macOS.zip \
+  && unzip -qo /tmp/KitKat-macOS.zip -d /Applications \
+  && open /Applications/KitKat.app
 ```
 
-本地构建时，mac 版用 `signing/` 里的本地证书签名：第一次构建自动生成，以后一直用这张，重新编译后「输入监控」授权才不会失效。这张证书只用于自己调试，和正式发布用的不是一张，不要提交 `signing/` 目录。
+首次打开时，到「系统设置 → 隐私与安全性 → 输入监控」里允许 KitKat，再重新打开它。浏览器下载后提示「已损坏」时，可执行：
 
-安装包由 GitHub Actions 构建（`.github/workflows/build.yml`）：维护者推 `vX.Y.Z` tag 后，用正式身份签名并发布到本仓库的 Release，已安装的两端都从这里下载更新。
+```sh
+xattr -dr com.apple.quarantine /Applications/KitKat.app
+```
 
-参与开发见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+Windows 下载 `KitKat-Windows-Setup.exe` 运行即可。SmartScreen 拦截时点「更多信息 → 仍要运行」。
+
+**这个 fork 不含自动更新。** 新版本需要自己到 Releases 下载并手动替换。
+
+## 和它相处
+
+猫住在 mac 的菜单栏、Windows 的托盘里。右键猫或点图标打开菜单，按住猫身体可以拖动它。
+
+- 你按哪个键，它就按哪个键；小鼠标跟着你的鼠标走，按键和滚轮会亮。
+- 鼠标按在猫头上是摸头，摸久了会呼噜、踩奶；双击猫头是慢眨眼。
+- 闲着会推桌上的杯子，被撞见就僵住；没人理会睡着，睡久了趴到键盘上。
+- 认得快捷键：连按退格冒汗，保存点头，复制举起东西，粘贴放下。
+- 连续工作约 50 分钟会趴上键盘提醒休息；深夜催你睡觉。菜单里可以开番茄钟。
+- 节日和纪念日会换装，几天没见会生闷气。
+- 「今日小结…」记录按键次数、摸头次数、睡眠时长和关系等级；「拍一张动图」录 3 秒 GIF。
+
+## 隐私
+
+外壳只把「哪个键按下 / 抬起」传给页面，用来驱动动画；只保存次数和时长，不记录你输入的具体内容。
+
+本 fork 不含自动更新逻辑，也不会检查更新或联网下载。
+
+## 本地构建
+
+macOS 原生 App 需要 **macOS 13+** 和 Xcode 命令行工具：
+
+```sh
+python3 tools/serve.py   # 只看猫：http://127.0.0.1:8765/index.html?dev
+sh mac/build.sh          # → build/KitKat.app
+sh mac/package.sh        # → dist/KitKat-macOS.zip + .sha256
+```
+
+Windows 端需要 Node.js 22+ 和 Rust；安装包要在 Windows 上打：
+
+```sh
+cd win
+npm ci
+npm start
+npm run dist
+```
+
+下载页：
+
+```sh
+node tools/site/build.js
+```
 
 ## 目录
 
-```
-web/     两端共用的 three.js 场景：猫、键盘、动作。tuning.js 是可调参数和性格的唯一来源，life.js 是猫记住的东西，
-         stats.html 是今日小结
-mac/     macOS 外壳（Swift）：浮窗、菜单、键鼠监听、自动更新、构建/签名/打包脚本
-win/     Windows 外壳（Tauri，Rust）：托盘、全局键鼠钩子、自动更新，页面由系统 WebView2 绘制
-site/    下载页，tools/site/build.js 把它和 web/ 拼好，由 .github/workflows/pages.yml 部署到 GitHub Pages
+```text
+web/     两端共用场景：猫、键盘、动作、声音、今日小结
+mac/     macOS 外壳（Swift）：浮窗、菜单、键鼠监听、构建脚本
+win/     Windows 外壳（Tauri/Rust）：托盘、全局键鼠钩子、安装器
+site/    下载页静态站点
 assets/  README 和下载页用的动图
-tools/   开发用脚本：serve.py 起本地服务，tour_gif.py、readme_gif.py 生成上面的动图，其余脚本截图对比
+tools/   本地预览、截图、生成动图、构建下载页等脚本
 ```
 
-## 许可
+## 来源与许可
 
-KeyCat 按 [GNU General Public License v3.0](LICENSE) 开源，Copyright (C) 2026 ElloboDK。你可以自由使用、修改和再分发；再分发（包括修改过的版本）时必须同样按 GPL-3.0 提供源码。
+本项目基于 [DevYangJC/KeyCat](https://github.com/DevYangJC/KeyCat) 保存的历史源码快照，提交：
+`06bc85669fd62de41eeb7bf7f63f7dba12a75d35`。上游原始版本按 GPL-3.0 发布，原作者版权归 ElloboDK 所有。
 
-「KeyCat」这个名字和图标不在授权范围内：发布修改版请换一个名字和图标，别让人误以为是官方版本。
+本 fork 继续按 [GNU General Public License v3.0](LICENSE) 开源。你可以自由使用、修改和再分发；再分发（包括修改过的版本）时必须同样按 GPL-3.0 提供源码，并保留原始版权与来源声明。详见 [NOTICE.md](NOTICE.md)。
 
-这是一个从零实现的项目，形象和交互参考了一款付费桌面宠物应用，不包含对方的任何素材。three.js 为 MIT 许可（见 `web/THREE_LICENSE`），Tauri 为 MIT / Apache-2.0 双许可。
+“KeyCat” 这个名称和原图标不属于本项目授权范围；KitKat 的图标和文案为本 fork 自行修改。请不要把本项目冒充官方 KeyCat 发布。
+
+three.js 为 MIT 许可（见 `web/THREE_LICENSE`）；Tauri 按 MIT / Apache-2.0 双许可使用。
