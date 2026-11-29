@@ -18,6 +18,7 @@ KitKat 是从 KeyCat 的历史源码快照 fork 而来的衍生项目。
 - 移除了 macOS 与 Windows 的自动更新逻辑及更新清单生成。
 - 移除了原 CLA，下载页和文档改为指向 `lanzhihongjp/KitKat`。
 - 资源文件名改为 `kitkat-*.gif`；图片内容仍需替换为完全自有素材。
+- macOS 部署目标降到 12.0，并用本地 `assumeMain()` helper 替代 13+ SDK 的 `MainActor.assumeIsolated`；已在 macOS 12.7.6 + Xcode CLT 14.2 上构建、启动和 WebGL 快照验证。
 
 本 fork 由 `lanzhihongjp` 维护，不包含任何自动更新功能。
 

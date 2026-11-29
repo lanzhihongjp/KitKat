@@ -33,13 +33,15 @@ final class SnapshotRunner: NSObject, WKNavigationDelegate {
         view.loadFileURL(index, allowingReadAccessTo: index.deletingLastPathComponent())
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        webView.evaluateJavaScript("\(setup); cat.cursor(300, 40); cat.key('KeyF', true); cat.state.ticks = 0; 1", completionHandler: nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            let probe = "JSON.stringify({rafPerSec: cat.state.ticks, head: cat.hitTest(171, 135), body: cat.hitTest(171, 240), empty: cat.hitTest(20, 20)})"
-            webView.evaluateJavaScript(probe) { result, _ in
-                print("page state after 1s:", result ?? "nil")
-                self.capture()
+    nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        assumeMain {
+            webView.evaluateJavaScript("\(setup); cat.cursor(300, 40); cat.key('KeyF', true); cat.state.ticks = 0; 1", completionHandler: nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                let probe = "JSON.stringify({rafPerSec: cat.state.ticks, head: cat.hitTest(171, 135), body: cat.hitTest(171, 240), empty: cat.hitTest(20, 20)})"
+                webView.evaluateJavaScript(probe) { result, _ in
+                    print("page state after 1s:", result ?? "nil")
+                    self.capture()
+                }
             }
         }
     }
@@ -110,7 +112,7 @@ final class PairCheck {
             cat.panel.alphaValue = 0.02
             cat.panel.orderFrontRegardless()
         }
-        Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { _ in MainActor.assumeIsolated { self.delegate.tick() } }
+        Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { _ in assumeMain { self.delegate.tick() } }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             self.delegate.cats[1].js("const f = cat.friendEvent; cat.friendEvent = k => { window.got = k; f(k); }; 1")
             self.delegate.cats[0].js("window.webkit.messageHandlers.cat.postMessage({ friend: 'swat' })")
@@ -136,23 +138,23 @@ final class PairCheck {
 let app = NSApplication.shared
 let arguments = CommandLine.arguments
 if let i = arguments.firstIndex(of: "--pair-check"), i + 1 < arguments.count {
-    let check = MainActor.assumeIsolated { PairCheck(dir: URL(fileURLWithPath: arguments[i + 1])) }
+    let check = assumeMain { PairCheck(dir: URL(fileURLWithPath: arguments[i + 1])) }
     app.setActivationPolicy(.accessory)
-    MainActor.assumeIsolated { check.start() }
+    assumeMain { check.start() }
     app.run()
 } else if let i = arguments.firstIndex(of: "--settings-check"), i + 1 < arguments.count {
-    let check = MainActor.assumeIsolated { SettingsCheck(output: URL(fileURLWithPath: arguments[i + 1])) }
+    let check = assumeMain { SettingsCheck(output: URL(fileURLWithPath: arguments[i + 1])) }
     app.setActivationPolicy(.accessory)
-    MainActor.assumeIsolated { check.start() }
+    assumeMain { check.start() }
     app.run()
 } else if let i = arguments.firstIndex(of: "--snapshot"), i + 1 < arguments.count {
     let setup = arguments.firstIndex(of: "--js").flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil } ?? "0"
-    let runner = MainActor.assumeIsolated { SnapshotRunner(output: URL(fileURLWithPath: arguments[i + 1]), setup: setup) }
+    let runner = assumeMain { SnapshotRunner(output: URL(fileURLWithPath: arguments[i + 1]), setup: setup) }
     app.setActivationPolicy(.accessory)
-    MainActor.assumeIsolated { runner.start() }
+    assumeMain { runner.start() }
     app.run()
 } else {
-    let delegate = MainActor.assumeIsolated { AppDelegate() }
+    let delegate = assumeMain { AppDelegate() }
     app.delegate = delegate
     app.run()
 }

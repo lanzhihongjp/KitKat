@@ -57,17 +57,21 @@ final class StatsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         view?.evaluateJavaScript("showPortrait(\(json)[0])", completionHandler: nil)
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        loaded = true
-        refresh()
+    nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        assumeMain {
+            loaded = true
+            refresh()
+        }
     }
 
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let app, let body = message.body as? [String: Any] else { return }
-        if let save = body["save"] as? [String: Any], let name = save["name"] as? String, let base64 = save["base64"] as? String {
-            app.saveToPictures(name: name, base64: base64)
-        } else if body["refresh"] != nil {
-            refresh()
+    nonisolated func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        assumeMain {
+            guard let app, let body = message.body as? [String: Any] else { return }
+            if let save = body["save"] as? [String: Any], let name = save["name"] as? String, let base64 = save["base64"] as? String {
+                app.saveToPictures(name: name, base64: base64)
+            } else if body["refresh"] != nil {
+                refresh()
+            }
         }
     }
 }

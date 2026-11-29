@@ -57,29 +57,39 @@ final class CatPanel: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         return view
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        app?.log("page loaded for cat \(index + 1)")
-        pageReady = true
-        app?.pageLoaded(self)
+    nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        assumeMain {
+            app?.log("page loaded for cat \(index + 1)")
+            pageReady = true
+            app?.pageLoaded(self)
+        }
     }
 
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        app?.log("page failed: \(error.localizedDescription)")
+    nonisolated func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        assumeMain {
+            app?.log("page failed: \(error.localizedDescription)")
+        }
     }
 
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        app?.log("page failed to start: \(error.localizedDescription)")
+    nonisolated func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        assumeMain {
+            app?.log("page failed to start: \(error.localizedDescription)")
+        }
     }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        app?.log("web content process ended; reloading")
-        pageReady = false
-        webView.reload()
+    nonisolated func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        assumeMain {
+            app?.log("web content process ended; reloading")
+            pageReady = false
+            webView.reload()
+        }
     }
 
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any] else { return }
-        app?.catMessage(self, body)
+    nonisolated func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        assumeMain {
+            guard let body = message.body as? [String: Any] else { return }
+            app?.catMessage(self, body)
+        }
     }
 
     func js(_ script: String) {

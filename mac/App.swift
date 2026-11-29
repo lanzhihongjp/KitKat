@@ -1,3 +1,13 @@
+/// macOS 12 compatibility: MainActor.assumeIsolated is only in the 13+ SDK.
+/// Callers are all on the main run loop, so the closure can run synchronously there.
+@inline(__always)
+func assumeMain<T>(_ body: @MainActor () -> T) -> T {
+    withoutActuallyEscaping(body) { escaped in
+        let raw = unsafeBitCast(escaped, to: (() -> T).self)
+        return raw()
+    }
+}
+
 import Cocoa
 import WebKit
 
@@ -159,12 +169,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         installMouseMonitors()
         startKeyboardTap()
         let check = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.releaseLostKeys() }
+            assumeMain { self?.releaseLostKeys() }
         }
         RunLoop.main.add(check, forMode: .common)
         heldCheck = check
         let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+            assumeMain { self?.tick() }
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -198,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.reportStatus() }
         statusTimer?.invalidate()
         statusTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reportStatus() }
+            assumeMain { self?.reportStatus() }
         }
     }
 
@@ -337,18 +347,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func installMouseMonitors() {
         let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
         NSEvent.addGlobalMonitorForEvents(matching: moves) { [weak self] event in
-            MainActor.assumeIsolated { self?.addDelta(event) }
+            assumeMain { self?.addDelta(event) }
         }
         NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { [weak self] event in
-            MainActor.assumeIsolated { self?.addDelta(event) }
+            assumeMain { self?.addDelta(event) }
             return event
         }
         NSEvent.addGlobalMonitorForEvents(matching: [.scrollWheel]) { [weak self] event in
-            MainActor.assumeIsolated { self?.pendingDelta.y += -event.scrollingDeltaY * 0.4 }
+            assumeMain { self?.pendingDelta.y += -event.scrollingDeltaY * 0.4 }
         }
         let buttons: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp]
         NSEvent.addGlobalMonitorForEvents(matching: buttons) { [weak self] event in
-            MainActor.assumeIsolated {
+            assumeMain {
                 let down = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
                 self?.js("cat.mouseButton(\(down))")
             }
@@ -398,7 +408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.explainPermission()
         }
         tapRetry = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
-            MainActor.assumeIsolated {
+            assumeMain {
                 guard let self, CGPreflightListenEventAccess(), self.createTap() else { return }
                 self.keyboardAllowed = true
                 self.updateStatusTitle()
@@ -478,7 +488,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 private let keyTapCallback: CGEventTapCallBack = { _, type, event, refcon in
     guard let refcon else { return Unmanaged.passUnretained(event) }
     let app = Unmanaged<AppDelegate>.fromOpaque(refcon).takeUnretainedValue()
-    MainActor.assumeIsolated {
+    DispatchQueue.main.async {
         let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:

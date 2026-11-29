@@ -11,7 +11,7 @@
 
 安装包发布在本仓库的 [Releases](https://github.com/lanzhihongjp/KitKat/releases)。目前支持：
 
-- **macOS 13+**（Intel / Apple Silicon 通用二进制）
+- **macOS 12+**（Intel / Apple Silicon 通用二进制；已在 12.7.6 + Xcode CLT 14.2 验证）
 - **Windows 10 / 11**（x64，WebView2）
 
 macOS 也可以从终端安装：
@@ -53,7 +53,7 @@ Windows 下载 `KitKat-Windows-Setup.exe` 运行即可。SmartScreen 拦截时�
 
 ## 本地构建
 
-macOS 原生 App 需要 **macOS 13+** 和 Xcode 命令行工具：
+macOS 原生 App 需要 **macOS 12+** 和 Xcode 命令行工具：
 
 ```sh
 python3 tools/serve.py   # 只看猫：http://127.0.0.1:8765/index.html?dev
