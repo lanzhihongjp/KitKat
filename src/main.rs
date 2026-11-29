@@ -50,6 +50,25 @@ unsafe fn configure_desktop_window() {
     }
 }
 
+unsafe fn set_window_hidden(hidden: bool) {
+    let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
+    let windows: *mut Object = msg_send![app, windows];
+    let count: usize = msg_send![windows, count];
+    for i in 0..count {
+        let win: *mut Object = msg_send![windows, objectAtIndex: i];
+        let title: *mut Object = msg_send![win, title];
+        if title.is_null() {
+            continue;
+        }
+        let utf8: *const i8 = msg_send![title, UTF8String];
+        let name = if utf8.is_null() { "" } else { CStr::from_ptr(utf8).to_str().unwrap_or("") };
+        if name == "KitKat" || i + 1 == count {
+            let _: () = msg_send![win, setHidden: hidden];
+            return;
+        }
+    }
+}
+
 fn window_conf() -> Conf {
     Conf {
         window_title: "KitKat".to_owned(),
@@ -543,6 +562,7 @@ async fn main() {
     let mut prev_mouse = vec2(400.0, 200.0);
     let mut prev_tests: Vec<KeyCode> = vec![];
     let mut configured = false;
+    let mut hidden = false;
 
     loop {
         let dt = get_frame_time().min(0.05);
@@ -560,6 +580,18 @@ async fn main() {
             || is_key_down(KeyCode::LeftSuper)
             || is_key_down(KeyCode::RightSuper);
         let keys = get_keys_down();
+
+        if (mods && keys.contains(&KeyCode::Q)) || keys.contains(&KeyCode::Escape) {
+            std::process::exit(0);
+        }
+        if mods && (keys.contains(&KeyCode::H) || keys.contains(&KeyCode::W)) {
+            hidden = true;
+            unsafe { set_window_hidden(true); }
+        }
+        if keys.contains(&KeyCode::F9) {
+            hidden = !hidden;
+            unsafe { set_window_hidden(hidden); }
+        }
         let tests = [KeyCode::F1, KeyCode::F2, KeyCode::F3, KeyCode::F4, KeyCode::F5, KeyCode::F6, KeyCode::F7, KeyCode::F8];
         for (i, k) in tests.iter().enumerate() {
             if keys.contains(k) && !prev_tests.contains(k) {
@@ -631,7 +663,8 @@ async fn main() {
         }
         let mode = if cat.nag { "休息提醒" } else if cat.cross { "生气" } else if cat.asleep { "睡觉" } else if cat.purr > 0.5 { "呼噜" } else if cat.curious > 0.5 { "好奇" } else { "醒着" };
         label(&format!("{}  keys {}  pets {}  bond {}", mode, cat.mem.keys as u64, cat.mem.pets as u64, cat.mem.bond as u64), 24.0, 34.0, 18.0, INK, &font);
-        label("F1烦 F2睡 F3推杯 F4休息 F5哈欠 F6找玩 F7呼噜 F8番茄", 24.0, 62.0, 15.0, INK, &font);
+        label("F1烦 F2睡 F3推杯 F4休息 F5哈欠 F6找玩 F7呼噜 F8番茄 F9显隐", 24.0, 62.0, 15.0, INK, &font);
+        label("Cmd+Q / Esc 退出   Cmd+H 隐藏", 24.0, 84.0, 15.0, INK, &font);
 
         next_frame().await;
     }
