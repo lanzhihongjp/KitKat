@@ -35,6 +35,8 @@ cargo build --release
 
 演示键：`F1` 生气、`F2` 睡趴键盘、`F3` 推杯子、`F4` 休息提醒、`F5` 哈欠、`F6` 找玩、`F7` 呼噜、`F8` 番茄钟。
 
+原版功能逐项梳理和当前状态见 [FEATURES.md](FEATURES.md)。
+
 ## 说明
 
 这个版本不再包含 `web/` 前端、Windows 外壳或 Swift 代码。运行时是纯 Rust（macroquad），画面使用从原版演示提取并抠掉背景的 182 帧精灵表 `assets/cat-sprites.png`；状态机在 `src/main.rs`，根据打字、鼠标、睡眠、呼噜、生气等状态选帧。

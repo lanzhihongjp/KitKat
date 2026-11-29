@@ -1,5 +1,10 @@
+#![allow(unexpected_cfgs)]
+
 use macroquad::prelude::*;
+use objc::runtime::Object;
+use objc::{class, msg_send, sel, sel_impl};
 use std::collections::HashMap;
+use std::ffi::CStr;
 use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -9,6 +14,41 @@ const RIM: Color = Color::from_rgba(246, 243, 232, 255);
 const GOLD: Color = Color::from_rgba(224, 179, 66, 255);
 const RED: Color = Color::from_rgba(198, 78, 74, 255);
 const INK: Color = Color::from_rgba(38, 38, 42, 255);
+
+/// Turns the macroquad window into the same kind of floating desk panel the original uses:
+/// borderless, transparent, always above other windows, and absent from the Dock.
+unsafe fn configure_desktop_window() {
+    let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
+    // NSApplicationActivationPolicyAccessory: no Dock icon, no main menu.
+    let _: () = msg_send![app, setActivationPolicy: 1isize];
+
+    let windows: *mut Object = msg_send![app, windows];
+    let count: usize = msg_send![windows, count];
+    for i in 0..count {
+        let win: *mut Object = msg_send![windows, objectAtIndex: i];
+        let title: *mut Object = msg_send![win, title];
+        if title.is_null() {
+            continue;
+        }
+        let utf8: *const i8 = msg_send![title, UTF8String];
+        let name = if utf8.is_null() { "" } else { CStr::from_ptr(utf8).to_str().unwrap_or("") };
+        if name != "KitKat" && i + 1 != count {
+            continue;
+        }
+
+        let clear: *mut Object = msg_send![class!(NSColor), clearColor];
+        let _: () = msg_send![win, setStyleMask: 0usize]; // NSBorderlessWindowMask
+        let _: () = msg_send![win, setOpaque: false];
+        let _: () = msg_send![win, setBackgroundColor: clear];
+        let _: () = msg_send![win, setHasShadow: false];
+        let _: () = msg_send![win, setLevel: 3isize];     // NSFloatingWindowLevel
+        let _: () = msg_send![win, setIgnoresMouseEvents: false];
+        // Join all spaces and stay stationary, like a desktop companion.
+        let _: () = msg_send![win, setCollectionBehavior: 17usize];
+        let _: () = msg_send![win, makeKeyAndOrderFront: std::ptr::null_mut::<Object>()];
+        return;
+    }
+}
 
 fn window_conf() -> Conf {
     Conf {
@@ -502,9 +542,14 @@ async fn main() {
     let mut cat = Cat::new();
     let mut prev_mouse = vec2(400.0, 200.0);
     let mut prev_tests: Vec<KeyCode> = vec![];
+    let mut configured = false;
 
     loop {
         let dt = get_frame_time().min(0.05);
+        if !configured {
+            unsafe { configure_desktop_window(); }
+            configured = true;
+        }
         let t = get_time() as f32;
         let mouse = vec2(mouse_position().0, mouse_position().1);
         let mouse_speed = (mouse - prev_mouse).length() / dt.max(0.001);
@@ -549,7 +594,7 @@ async fn main() {
         let sx = (frame % 13) as f32 * 300.0;
         let sy = (frame / 13) as f32 * 307.0;
 
-        clear_background(CREAM);
+        clear_background(Color::from_rgba(0, 0, 0, 0));
         draw_texture_ex(
             &sprites,
             130.0,
