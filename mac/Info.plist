@@ -10,6 +10,8 @@
     <string>KitKat</string>
     <key>CFBundleDisplayName</key>
     <string>KitKat 键盘猫</string>
+    <key>CFBundleIconFile</key>
+    <string>KitKat.icns</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

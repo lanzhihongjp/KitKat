@@ -13,5 +13,6 @@ done
 lipo -create build/arch/KitKat-arm64 build/arch/KitKat-x86_64 -output "$APP/Contents/MacOS/KitKat"
 cp mac/Info.plist "$APP/Contents/Info.plist"
 cp web/*.html web/*.js web/THREE_LICENSE "$APP/Contents/Resources/web/"
+cp mac/KitKat.icns "$APP/Contents/Resources/KitKat.icns"
 sh mac/sign.sh "$APP"
 echo "built $APP"

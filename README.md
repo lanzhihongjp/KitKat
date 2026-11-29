@@ -83,7 +83,7 @@ web/     两端共用场景：猫、键盘、动作、声音、今日小结
 mac/     macOS 外壳（Swift）：浮窗、菜单、键鼠监听、构建脚本
 win/     Windows 外壳（Tauri/Rust）：托盘、全局键鼠钩子、安装器
 site/    下载页静态站点
-assets/  README 和下载页用的动图
+assets/  README、下载页用的动图和 App 图标源图
 tools/   本地预览、截图、生成动图、构建下载页等脚本
 ```
 
