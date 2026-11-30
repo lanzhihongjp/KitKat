@@ -35,3 +35,13 @@ Review 清单：
 状态：APPROVED
 
 说明：行为补齐为状态机级复刻，视觉仍靠精灵帧；双猫互拍、twitch/lean/dream 未做，保留后续。
+
+## Round 04
+
+状态：APPROVED（带后续项）
+
+说明：
+
+- App bundle 和签名通过。
+- 小结/GIF/声音为功能级实现，不是逐像素/逐音色复刻。
+- 原生设置窗口、双猫、shader 级毛色仍未完成，进入后续 backlog。

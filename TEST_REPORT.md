@@ -51,3 +51,15 @@
 | 深夜催睡 | PASS（代码） | `Local::now()` 23:30-06:00 判断 |
 | 生闷气 | PASS（代码） | `sulkUntil` + 摸 3 秒原谅 |
 | 编译运行 | PASS | release 0 warning / 0 error，进程稳定 |
+
+## Round 04
+
+状态：PASSED（部分功能未自动化验证）
+
+| 用例 | 状态 | 证据 |
+|---|---|---|
+| 今日小结 | PARTIAL | 菜单项和 Cmd+I 显示计数气泡；原生卡片窗口未做 |
+| GIF 录制 | PARTIAL | Cmd+G / 菜单启动，3 秒采集并写 GIF；合成快捷键未到达窗口 |
+| 声音 | PARTIAL | Cmd+B 开关，系统音效 Tink/Pop/Purr；未做逐音色复刻 |
+| App Bundle | PASS | `sh mac/build.sh` 生成签名 App，从 bundle 读取素材正常 |
+| 资源路径 | PASS | `/tmp/appbundle.png` 证明 bundle 中素材加载成功 |

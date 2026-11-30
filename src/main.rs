@@ -4,6 +4,7 @@
 
 use chrono::{Local, Timelike};
 use core_foundation::base::TCFType;
+use gif::{Encoder as GifEncoder, Frame as GifFrame, Repeat};
 use core_foundation::runloop::{kCFRunLoopCommonModes, CFRunLoop};
 use core_foundation::string::CFString;
 use core_graphics::event::{
@@ -17,6 +18,7 @@ use objc::{class, msg_send, sel, sel_impl};
 use std::collections::HashMap;
 use std::ffi::CStr;
 use std::fs;
+use std::io::BufWriter;
 use std::path::PathBuf;
 use std::sync::{mpsc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -90,6 +92,7 @@ struct Settings {
     scale: f32,
     opacity: f32,
     privacy: bool,
+    sound: bool,
 }
 
 fn settings_path() -> PathBuf {
@@ -97,7 +100,7 @@ fn settings_path() -> PathBuf {
 }
 
 fn load_settings() -> Settings {
-    let mut out = Settings { coat: "black".to_string(), scale: 0.9, opacity: 1.0, privacy: false };
+    let mut out = Settings { coat: "black".to_string(), scale: 0.9, opacity: 1.0, privacy: false, sound: false };
     if let Ok(text) = fs::read_to_string(settings_path()) {
         for line in text.lines() {
             let mut it = line.splitn(2, '=');
@@ -108,6 +111,7 @@ fn load_settings() -> Settings {
                 "scale" => if let Ok(v) = value.parse() { out.scale = v },
                 "opacity" => if let Ok(v) = value.parse() { out.opacity = v },
                 "privacy" => out.privacy = value == "1" || value.eq_ignore_ascii_case("true"),
+                "sound" => out.sound = value == "1" || value.eq_ignore_ascii_case("true"),
                 _ => {}
             }
         }
@@ -117,7 +121,7 @@ fn load_settings() -> Settings {
 
 fn save_settings(s: &Settings) {
     let _ = fs::create_dir_all(support_dir());
-    let text = format!("coat={}\nscale={}\nopacity={}\nprivacy={}\n", s.coat, s.scale, s.opacity, if s.privacy { 1 } else { 0 });
+    let text = format!("coat={}\nscale={}\nopacity={}\nprivacy={}\nsound={}\n", s.coat, s.scale, s.opacity, if s.privacy { 1 } else { 0 }, if s.sound { 1 } else { 0 });
     let _ = fs::write(settings_path(), text);
 }
 
@@ -290,8 +294,8 @@ unsafe fn build_menu() -> *mut Object {
         let _: () = msg_send![menu, addItem: item];
     };
     add(menu, "开始/结束番茄钟", sel!(togglePomodoro:), true);
-    add(menu, "今日小结…", sel!(showStats:), false);
-    add(menu, "拍一张动图（3 秒）", sel!(recordGif:), false);
+    add(menu, "今日小结…", sel!(showStats:), true);
+    add(menu, "拍一张动图（3 秒）", sel!(recordGif:), true);
     let sep: *mut Object = msg_send![class!(NSMenuItem), separatorItem];
     let _: () = msg_send![menu, addItem: sep];
     add(menu, "显示/隐藏", sel!(toggleVisible:), true);
@@ -477,6 +481,63 @@ fn coat_frame_count(coat: &str) -> usize {
         "lihua" => 23,
         _ => 20,
     }
+}
+
+fn pictures_dir() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    PathBuf::from(home).join("Pictures/KitKat")
+}
+
+fn stamp() -> String {
+    Local::now().format("%Y%m%d-%H%M%S").to_string()
+}
+
+fn downsample_rgba(img: &Image) -> (Vec<u8>, u16, u16) {
+    let w = img.width / 2;
+    let h = img.height / 2;
+    let mut out = Vec::with_capacity(w as usize * h as usize * 4);
+    for y in 0..h as usize {
+        for x in 0..w as usize {
+            let i = ((y * 2) * img.width as usize + x * 2) * 4;
+            out.extend_from_slice(&img.bytes[i..i + 4]);
+        }
+    }
+    (out, w, h)
+}
+
+fn save_gif(frames: &[Vec<u8>], w: u16, h: u16) {
+    if frames.is_empty() { return; }
+    let dir = pictures_dir();
+    let _ = fs::create_dir_all(&dir);
+    let path = dir.join(format!("KitKat-{}.gif", stamp()));
+    if let Ok(file) = fs::File::create(&path) {
+        if let Ok(mut encoder) = GifEncoder::new(BufWriter::new(file), w, h, &[]) {
+            let _ = encoder.set_repeat(Repeat::Infinite);
+            for frame in frames {
+                let mut data = frame.clone();
+                let f = GifFrame::from_rgba_speed(w, h, &mut data, 10);
+                let _ = encoder.write_frame(&f);
+            }
+        }
+    }
+    trace(&format!("gif_saved={}", path.display()));
+}
+
+fn play_sound(name: &str) {
+    let _ = std::process::Command::new("afplay")
+        .arg(format!("/System/Library/Sounds/{}.aiff", name))
+        .spawn();
+}
+
+fn asset_path(rel: &str) -> String {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let macos = exe.parent().map(|p| p.file_name().map(|n| n == "MacOS").unwrap_or(false)).unwrap_or(false);
+    if macos {
+        if let Some(contents) = exe.parent().and_then(|p| p.parent()) {
+            return contents.join("Resources/assets").join(rel).to_string_lossy().to_string();
+        }
+    }
+    PathBuf::from("assets").join(rel).to_string_lossy().to_string()
 }
 
 fn window_conf() -> Conf {
@@ -1006,9 +1067,9 @@ async fn main() {
         .await
         .expect("font");
     let mut sheets: HashMap<String, Texture2D> = HashMap::new();
-    sheets.insert("black".to_string(), load_texture("assets/cat-sprites.png").await.expect("black sprites"));
+    sheets.insert("black".to_string(), load_texture(&asset_path("cat-sprites.png")).await.expect("black sprites"));
     for name in ["tuxedo", "orange", "grey", "white", "calico", "siamese", "ragdoll", "devon", "silver", "lihua"] {
-        let tex = load_texture(&format!("assets/coats/{}.png", name)).await.unwrap_or_else(|_| sheets["black"].clone());
+        let tex = load_texture(&asset_path(&format!("coats/{}.png", name))).await.unwrap_or_else(|_| sheets["black"].clone());
         sheets.insert(name.to_string(), tex);
     }
     let mut settings = load_settings();
@@ -1025,6 +1086,10 @@ async fn main() {
     let shot_path = std::env::var("KITKAT_SHOT").ok();
     let mut saved_shot = false;
     let mut dragging = false;
+    let mut recording: Option<(f32, Vec<Vec<u8>>, f32)> = None;
+    let mut gif_size = (0u16, 0u16);
+    let mut purr_played = false;
+    let mut typing_key_cooldown = 0.0f32;
     let mut drag_start = Vec2::ZERO;
     let mut drag_origin = NSPoint::default();
 
@@ -1068,8 +1133,16 @@ async fn main() {
                     cat.say(if cat.pomodoro.is_some() { "开始专注" } else { "结束番茄钟" }, 2.0, t);
                     trace("menu=pomodoro");
                 }
-                ShellAction::ShowStats => cat.say("今日小结还没做", 2.0, t),
-                ShellAction::RecordGif => cat.say("GIF 还没做", 2.0, t),
+                ShellAction::ShowStats => {
+                    let text = format!("键 {} · 摸 {} · 睡 {}s · 关系 {}", cat.mem.keys as u64, cat.mem.pets as u64, cat.mem.nap_sec as u64, cat.mem.bond as u64);
+                    cat.say(&text, 4.0, t);
+                    trace("menu=stats");
+                }
+                ShellAction::RecordGif => {
+                    recording = Some((t, Vec::new(), 0.0));
+                    cat.say("咔嚓！", 1.5, t);
+                    trace("menu=gif_start");
+                }
                 ShellAction::OpenPrivacy => unsafe { open_privacy_settings(); },
             }
         }
@@ -1106,6 +1179,22 @@ async fn main() {
             save_settings(&settings);
             cat.say(if settings.privacy { "隐私模式" } else { "显示键名" }, 1.5, t);
             trace(&format!("privacy={}", settings.privacy));
+        }
+        if mods && keys.contains(&KeyCode::I) {
+            let text = format!("键 {} · 摸 {} · 睡 {}s · 关系 {}", cat.mem.keys as u64, cat.mem.pets as u64, cat.mem.nap_sec as u64, cat.mem.bond as u64);
+            cat.say(&text, 4.0, t);
+            trace("hotkey=stats");
+        }
+        if mods && keys.contains(&KeyCode::G) {
+            recording = Some((t, Vec::new(), 0.0));
+            cat.say("咔嚓！", 1.5, t);
+            trace("hotkey=gif_start");
+        }
+        if mods && keys.contains(&KeyCode::B) {
+            settings.sound = !settings.sound;
+            save_settings(&settings);
+            cat.say(if settings.sound { "声音开" } else { "声音关" }, 1.5, t);
+            trace(&format!("sound={}", settings.sound));
         }
         let tests = [KeyCode::F1, KeyCode::F2, KeyCode::F3, KeyCode::F4, KeyCode::F5, KeyCode::F6,
                      KeyCode::F7, KeyCode::F8, KeyCode::F10, KeyCode::F11, KeyCode::F12];
@@ -1179,6 +1268,16 @@ async fn main() {
         }
         cat.update(t, dt, mouse, mouse_speed, petting, mods);
 
+        if settings.sound && cat.purr > 0.6 && !purr_played {
+            play_sound("Purr");
+            purr_played = true;
+        }
+        if cat.purr < 0.3 { purr_played = false; }
+        if settings.sound && typing_key_cooldown < t {
+            play_sound(if (t as u64) % 3 == 0 { "Tink" } else { "Pop" });
+            typing_key_cooldown = t + 0.12;
+        }
+
         let typing = cat.flashes.values().any(|v| *v > 0.08);
         let frame = if cat.cross {
             120 + ((t * 12.0) as usize % 42)
@@ -1245,7 +1344,22 @@ async fn main() {
         label(&format!("{}  keys {}  pets {}  bond {}", mode, cat.mem.keys as u64, cat.mem.pets as u64, cat.mem.bond as u64), 24.0, 34.0, 18.0, INK, &font);
         label(&format!("KEY  {}", if settings.privacy { "***" } else { &cat.last_key }), 24.0, 108.0, 15.0, INK, &font);
         label("F1烦 F2睡 F3推杯 F4休息 F5哈欠 F6找玩 F7呼噜 F8番茄 F9显隐 F10毛色 F11透明 F12大小", 24.0, 62.0, 14.0, INK, &font);
-        label("Cmd+Q / Esc 退出   Cmd+H 隐藏", 24.0, 84.0, 15.0, INK, &font);
+        label("Cmd+Q/Esc退出 Cmd+H隐藏 Cmd+I小结 Cmd+G GIF Cmd+B声音", 24.0, 84.0, 14.0, INK, &font);
+
+        if let Some((start, frames, last_at)) = &mut recording {
+            if t - *last_at > 1.0 / 12.0 && frames.len() < 36 {
+                let (data, w, h) = downsample_rgba(&get_screen_data());
+                frames.push(data);
+                *last_at = t;
+                if w > 0 && h > 0 {
+                    gif_size = (w, h);
+                }
+            }
+            if t - *start >= 3.0 {
+                save_gif(frames, gif_size.0, gif_size.1);
+                recording = None;
+            }
+        }
 
         if !saved_shot {
             if let Some(path) = &shot_path {
