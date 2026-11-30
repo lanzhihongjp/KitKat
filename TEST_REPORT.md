@@ -75,3 +75,14 @@
 | 鼠标穿透设置 | PASS | `settings.txt click_through`，`setIgnoresMouseEvents` |
 | 推杯计数 | PASS | 修复每帧累加，记忆已重置 |
 | App 安装 | PASS | `/Applications/KitKat.app` 签名验证通过 |
+
+## Round 06
+
+状态：PASSED（视觉近似）
+
+| 用例 | 状态 | 证据 |
+|---|---|---|
+| 第二只猫 | PASS | `/tmp/dualcat.png`，奶牛猫与黑猫并排 |
+| 相处模式 | PASS | `settings.txt pair_mode=play/split` |
+| 互拍/眨眼特效 | PASS | 定时器 + heart/bang 特效，trace `friend=` |
+| 设置面板项 | PASS | 第二只猫、相处模式两项已加入 |

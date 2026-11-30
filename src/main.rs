@@ -39,6 +39,7 @@ enum ShellAction {
     RecordGif,
     OpenPrivacy,
     OpenSettings,
+    ToggleSecondCat,
 }
 
 #[derive(Clone, Debug)]
@@ -95,6 +96,9 @@ struct Settings {
     privacy: bool,
     sound: bool,
     click_through: bool,
+    second_cat: bool,
+    coat2: String,
+    pair_mode: String,
 }
 
 fn settings_path() -> PathBuf {
@@ -102,7 +106,7 @@ fn settings_path() -> PathBuf {
 }
 
 fn load_settings() -> Settings {
-    let mut out = Settings { coat: "black".to_string(), scale: 0.9, opacity: 1.0, privacy: false, sound: false, click_through: false };
+    let mut out = Settings { coat: "black".to_string(), scale: 0.9, opacity: 1.0, privacy: false, sound: false, click_through: false, second_cat: false, coat2: "tuxedo".to_string(), pair_mode: "play".to_string() };
     if let Ok(text) = fs::read_to_string(settings_path()) {
         for line in text.lines() {
             let mut it = line.splitn(2, '=');
@@ -115,6 +119,9 @@ fn load_settings() -> Settings {
                 "privacy" => out.privacy = value == "1" || value.eq_ignore_ascii_case("true"),
                 "sound" => out.sound = value == "1" || value.eq_ignore_ascii_case("true"),
                 "click_through" => out.click_through = value == "1" || value.eq_ignore_ascii_case("true"),
+                "second_cat" => out.second_cat = value == "1" || value.eq_ignore_ascii_case("true"),
+                "coat2" => out.coat2 = value.to_string(),
+                "pair_mode" => out.pair_mode = value.to_string(),
                 _ => {}
             }
         }
@@ -124,7 +131,7 @@ fn load_settings() -> Settings {
 
 fn save_settings(s: &Settings) {
     let _ = fs::create_dir_all(support_dir());
-    let text = format!("coat={}\nscale={}\nopacity={}\nprivacy={}\nsound={}\nclick_through={}\n", s.coat, s.scale, s.opacity, if s.privacy { 1 } else { 0 }, if s.sound { 1 } else { 0 }, if s.click_through { 1 } else { 0 });
+    let text = format!("coat={}\nscale={}\nopacity={}\nprivacy={}\nsound={}\nclick_through={}\nsecond_cat={}\ncoat2={}\npair_mode={}\n", s.coat, s.scale, s.opacity, if s.privacy { 1 } else { 0 }, if s.sound { 1 } else { 0 }, if s.click_through { 1 } else { 0 }, if s.second_cat { 1 } else { 0 }, s.coat2, s.pair_mode);
     let _ = fs::write(settings_path(), text);
 }
 
@@ -271,6 +278,9 @@ extern "C" fn menu_privacy(_this: &Object, _cmd: Sel, _sender: *mut Object) {
 extern "C" fn menu_settings(_this: &Object, _cmd: Sel, _sender: *mut Object) {
     send_shell(ShellAction::OpenSettings);
 }
+extern "C" fn menu_second(_this: &Object, _cmd: Sel, _sender: *mut Object) {
+    send_shell(ShellAction::ToggleSecondCat);
+}
 
 unsafe fn menu_target() -> *mut Object {
     *MENU_TARGET.get_or_init(|| unsafe {
@@ -283,6 +293,7 @@ unsafe fn menu_target() -> *mut Object {
         decl.add_method(sel!(recordGif:), menu_gif as extern "C" fn(&Object, Sel, *mut Object));
         decl.add_method(sel!(openPrivacy:), menu_privacy as extern "C" fn(&Object, Sel, *mut Object));
         decl.add_method(sel!(openSettings:), menu_settings as extern "C" fn(&Object, Sel, *mut Object));
+        decl.add_method(sel!(toggleSecond:), menu_second as extern "C" fn(&Object, Sel, *mut Object));
         let cls = decl.register();
         let obj: *mut Object = msg_send![cls, new];
         obj as usize
@@ -308,6 +319,7 @@ unsafe fn build_menu() -> *mut Object {
         let _: () = msg_send![menu, addItem: item];
     };
     add(menu, "开始/结束番茄钟", sel!(togglePomodoro:), true);
+    add(menu, "第二只猫", sel!(toggleSecond:), true);
     add(menu, "养猫设置…", sel!(openSettings:), true);
     add(menu, "今日小结…", sel!(showStats:), true);
     add(menu, "拍一张动图（3 秒）", sel!(recordGif:), true);
@@ -1114,6 +1126,7 @@ async fn main() {
         _ => None,
     };
     let mut settings_index = 0usize;
+    let mut next_friend = 8.0f32;
     let mut gif_size = (0u16, 0u16);
     let mut purr_played = false;
     let mut typing_key_cooldown = 0.0f32;
@@ -1167,6 +1180,12 @@ async fn main() {
                 ShellAction::OpenSettings => {
                     panel = Some(Panel::Settings);
                     trace("menu=settings");
+                }
+                ShellAction::ToggleSecondCat => {
+                    settings.second_cat = !settings.second_cat;
+                    save_settings(&settings);
+                    cat.say(if settings.second_cat { "第二只猫来了" } else { "第二只猫走了" }, 2.0, t);
+                    trace(&format!("second_cat={}", settings.second_cat));
                 }
                 ShellAction::RecordGif => {
                     recording = Some((t, Vec::new(), 0.0));
@@ -1235,7 +1254,7 @@ async fn main() {
             } else if keys.contains(&KeyCode::Up) {
                 settings_index = settings_index.saturating_sub(1);
             } else if keys.contains(&KeyCode::Down) {
-                settings_index = (settings_index + 1).min(6);
+                settings_index = (settings_index + 1).min(8);
             } else if keys.contains(&KeyCode::Left) || keys.contains(&KeyCode::Right) || keys.contains(&KeyCode::Enter) || keys.contains(&KeyCode::Space) {
                 let dir = if keys.contains(&KeyCode::Left) { -1i32 } else { 1 };
                 match settings_index {
@@ -1260,7 +1279,15 @@ async fn main() {
                         settings.click_through = !settings.click_through;
                         unsafe { set_click_through(settings.click_through); }
                     }
-                    6 => panel = None,
+                    6 => {
+                        settings.second_cat = !settings.second_cat;
+                        trace(&format!("second_cat={}", settings.second_cat));
+                    }
+                    7 => {
+                        settings.pair_mode = if settings.pair_mode == "play" { "split".to_string() } else { "play".to_string() };
+                        trace(&format!("pair_mode={}", settings.pair_mode));
+                    }
+                    8 => panel = None,
                     _ => {}
                 }
                 save_settings(&settings);
@@ -1390,6 +1417,34 @@ async fn main() {
             },
         );
 
+        if settings.second_cat {
+            let sheet2 = sheets.get(&settings.coat2).unwrap_or(&sheets["black"]);
+            let count2 = coat_frame_count(&settings.coat2);
+            let cols2 = if settings.coat2 == "black" { 13 } else { 8 };
+            let f2 = (frame + 5) % count2;
+            let w2 = w * 0.65;
+            let h2 = h * 0.65;
+            let x2 = 8.0;
+            let y2 = 150.0 + (h - h2) * 0.2;
+            draw_texture_ex(
+                sheet2,
+                x2,
+                y2,
+                Color::from_rgba(255, 255, 255, alpha),
+                DrawTextureParams {
+                    source: Some(Rect::new((f2 % cols2) as f32 * 300.0, (f2 / cols2) as f32 * 307.0, 300.0, 307.0)),
+                    dest_size: Some(vec2(w2, h2)),
+                    ..Default::default()
+                },
+            );
+            if t > next_friend {
+                next_friend = t + 6.0 + ((t as u64) % 6) as f32;
+                let kind = if (t as u64) % 2 == 0 { "heart" } else { "bang" };
+                cat.fx(kind, 330.0, 210.0, t, 1.0, 16.0, 0.0, -12.0);
+                trace(&format!("friend={}", kind));
+            }
+        }
+
         // Cup (the original GIF has no desk prop)
         round_rect(90.0, 360.0, 42.0, 54.0, 10.0, Color::from_rgba(143, 208, 242, 255));
         ellipse(111.0, 363.0, 17.0, 5.0, Color::from_rgba(120, 78, 50, 255));
@@ -1431,6 +1486,8 @@ async fn main() {
                     format!("声音: {}", settings.sound),
                     format!("隐私模式: {}", settings.privacy),
                     format!("鼠标穿透: {}", settings.click_through),
+                    format!("第二只猫: {}", settings.second_cat),
+                    format!("相处: {}", settings.pair_mode),
                     "关闭".to_string(),
                 ];
                 for (i, item) in items.iter().enumerate() {
