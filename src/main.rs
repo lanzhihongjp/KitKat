@@ -18,7 +18,7 @@ use objc::{class, msg_send, sel, sel_impl};
 use std::collections::HashMap;
 use std::ffi::CStr;
 use std::fs;
-use std::io::BufWriter;
+use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 use std::sync::{mpsc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -520,12 +520,12 @@ fn stamp() -> String {
 }
 
 fn downsample_rgba(img: &Image) -> (Vec<u8>, u16, u16) {
-    let w = img.width / 2;
-    let h = img.height / 2;
+    let w = img.width / 4;
+    let h = img.height / 4;
     let mut out = Vec::with_capacity(w as usize * h as usize * 4);
     for y in 0..h as usize {
         for x in 0..w as usize {
-            let i = ((y * 2) * img.width as usize + x * 2) * 4;
+            let i = ((y * 4) * img.width as usize + x * 4) * 4;
             out.extend_from_slice(&img.bytes[i..i + 4]);
         }
     }
@@ -533,17 +533,26 @@ fn downsample_rgba(img: &Image) -> (Vec<u8>, u16, u16) {
 }
 
 fn save_gif(frames: &[Vec<u8>], w: u16, h: u16) {
+    trace(&format!("gif_encode frames={} size={}x{}", frames.len(), w, h));
     if frames.is_empty() { return; }
     let dir = pictures_dir();
     let _ = fs::create_dir_all(&dir);
     let path = dir.join(format!("KitKat-{}.gif", stamp()));
     if let Ok(file) = fs::File::create(&path) {
         if let Ok(mut encoder) = GifEncoder::new(BufWriter::new(file), w, h, &[]) {
-            let _ = encoder.set_repeat(Repeat::Infinite);
+            if let Err(e) = encoder.set_repeat(Repeat::Infinite) { trace(&format!("gif_repeat_err={:?}", e)); }
             for frame in frames {
                 let mut data = frame.clone();
-                let f = GifFrame::from_rgba_speed(w, h, &mut data, 10);
-                let _ = encoder.write_frame(&f);
+                let f = GifFrame::from_rgba_speed(w, h, &mut data, 1);
+                if let Err(e) = encoder.write_frame(&f) {
+                    trace(&format!("gif_frame_err={:?}", e));
+                    break;
+                }
+            }
+            if let Ok(writer) = encoder.into_inner() {
+                if let Ok(mut file) = writer.into_inner() {
+                    let _ = file.flush();
+                }
             }
         }
     }
@@ -1127,6 +1136,8 @@ async fn main() {
     };
     let mut settings_index = 0usize;
     let mut next_friend = 8.0f32;
+    let auto_gif = std::env::var("KITKAT_GIF").is_ok();
+    let mut auto_gif_started = false;
     let mut gif_size = (0u16, 0u16);
     let mut purr_played = false;
     let mut typing_key_cooldown = 0.0f32;
@@ -1155,6 +1166,12 @@ async fn main() {
             || is_key_down(KeyCode::LeftSuper)
             || is_key_down(KeyCode::RightSuper);
         let keys = get_keys_down();
+
+        if auto_gif && !auto_gif_started && t > 1.0 {
+            recording = Some((t, Vec::new(), 0.0));
+            auto_gif_started = true;
+            trace("auto_gif=start");
+        }
 
         while let Ok(action) = action_rx.try_recv() {
             match action {
@@ -1421,7 +1438,15 @@ async fn main() {
             let sheet2 = sheets.get(&settings.coat2).unwrap_or(&sheets["black"]);
             let count2 = coat_frame_count(&settings.coat2);
             let cols2 = if settings.coat2 == "black" { 13 } else { 8 };
-            let f2 = (frame + 5) % count2;
+            let f2 = if settings.pair_mode == "split" {
+                if cat.curious > 0.4 || mouse_speed > 900.0 {
+                    (42 + ((t * 12.0) as usize % 48)).min(count2 - 1)
+                } else {
+                    ((t * 8.0) as usize % 12).min(count2 - 1)
+                }
+            } else {
+                (frame + 5) % count2
+            };
             let w2 = w * 0.65;
             let h2 = h * 0.65;
             let x2 = 8.0;
@@ -1437,11 +1462,12 @@ async fn main() {
                     ..Default::default()
                 },
             );
-            if t > next_friend {
+            let mood_link = cat.cross || cat.purr > 0.5 || cat.nag;
+            if t > next_friend || (mood_link && t > next_friend - 4.0) {
                 next_friend = t + 6.0 + ((t as u64) % 6) as f32;
-                let kind = if (t as u64) % 2 == 0 { "heart" } else { "bang" };
+                let kind = if cat.cross || cat.nag { "bang" } else { "heart" };
                 cat.fx(kind, 330.0, 210.0, t, 1.0, 16.0, 0.0, -12.0);
-                trace(&format!("friend={}", kind));
+                trace(&format!("friend={} mood={}", kind, mood_link));
             }
         }
 
@@ -1515,13 +1541,16 @@ async fn main() {
         }
 
         if let Some((start, frames, last_at)) = &mut recording {
-            if t - *last_at > 1.0 / 12.0 && frames.len() < 36 {
-                let (data, w, h) = downsample_rgba(&get_screen_data());
-                frames.push(data);
-                *last_at = t;
-                if w > 0 && h > 0 {
+            if t - *last_at > 1.0 / 8.0 && frames.len() < 24 {
+                let image = get_screen_data();
+                let img_w = image.width;
+                let img_h = image.height;
+                let (data, w, h) = downsample_rgba(&image);
+                if img_w <= 1000 && img_h <= 1000 {
+                    frames.push(data);
                     gif_size = (w, h);
                 }
+                *last_at = t;
             }
             if t - *start >= 3.0 {
                 save_gif(frames, gif_size.0, gif_size.1);

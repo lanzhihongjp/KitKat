@@ -86,3 +86,14 @@
 | 相处模式 | PASS | `settings.txt pair_mode=play/split` |
 | 互拍/眨眼特效 | PASS | 定时器 + heart/bang 特效，trace `friend=` |
 | 设置面板项 | PASS | 第二只猫、相处模式两项已加入 |
+
+## Round 07
+
+状态：PASSED
+
+| 用例 | 状态 | 证据 |
+|---|---|---|
+| 双猫 split 模式 | PASS | 第二只猫按鼠标/好奇帧选择 |
+| 情绪联动 | PASS | trace `friend=... mood=` |
+| GIF 录制 | PASS | `/Users/lanzhihong/Pictures/KitKat/KitKat-*.gif` 132KB，22 帧 200x150 |
+| GIF 编码稳定性 | PASS | 跳过首帧高 DPI 缓冲，避免尺寸不匹配 |
