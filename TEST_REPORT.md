@@ -63,3 +63,15 @@
 | 声音 | PARTIAL | Cmd+B 开关，系统音效 Tink/Pop/Purr；未做逐音色复刻 |
 | App Bundle | PASS | `sh mac/build.sh` 生成签名 App，从 bundle 读取素材正常 |
 | 资源路径 | PASS | `/tmp/appbundle.png` 证明 bundle 中素材加载成功 |
+
+## Round 05
+
+状态：PASSED
+
+| 用例 | 状态 | 证据 |
+|---|---|---|
+| 养猫设置面板 | PASS | `/tmp/settings-panel.png`，7 项可选 |
+| 今日小结面板 | PASS | `/tmp/stats-panel.png`，9 项统计 |
+| 鼠标穿透设置 | PASS | `settings.txt click_through`，`setIgnoresMouseEvents` |
+| 推杯计数 | PASS | 修复每帧累加，记忆已重置 |
+| App 安装 | PASS | `/Applications/KitKat.app` 签名验证通过 |

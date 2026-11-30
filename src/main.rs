@@ -38,6 +38,7 @@ enum ShellAction {
     ShowStats,
     RecordGif,
     OpenPrivacy,
+    OpenSettings,
 }
 
 #[derive(Clone, Debug)]
@@ -93,6 +94,7 @@ struct Settings {
     opacity: f32,
     privacy: bool,
     sound: bool,
+    click_through: bool,
 }
 
 fn settings_path() -> PathBuf {
@@ -100,7 +102,7 @@ fn settings_path() -> PathBuf {
 }
 
 fn load_settings() -> Settings {
-    let mut out = Settings { coat: "black".to_string(), scale: 0.9, opacity: 1.0, privacy: false, sound: false };
+    let mut out = Settings { coat: "black".to_string(), scale: 0.9, opacity: 1.0, privacy: false, sound: false, click_through: false };
     if let Ok(text) = fs::read_to_string(settings_path()) {
         for line in text.lines() {
             let mut it = line.splitn(2, '=');
@@ -112,6 +114,7 @@ fn load_settings() -> Settings {
                 "opacity" => if let Ok(v) = value.parse() { out.opacity = v },
                 "privacy" => out.privacy = value == "1" || value.eq_ignore_ascii_case("true"),
                 "sound" => out.sound = value == "1" || value.eq_ignore_ascii_case("true"),
+                "click_through" => out.click_through = value == "1" || value.eq_ignore_ascii_case("true"),
                 _ => {}
             }
         }
@@ -121,7 +124,7 @@ fn load_settings() -> Settings {
 
 fn save_settings(s: &Settings) {
     let _ = fs::create_dir_all(support_dir());
-    let text = format!("coat={}\nscale={}\nopacity={}\nprivacy={}\nsound={}\n", s.coat, s.scale, s.opacity, if s.privacy { 1 } else { 0 }, if s.sound { 1 } else { 0 });
+    let text = format!("coat={}\nscale={}\nopacity={}\nprivacy={}\nsound={}\nclick_through={}\n", s.coat, s.scale, s.opacity, if s.privacy { 1 } else { 0 }, if s.sound { 1 } else { 0 }, if s.click_through { 1 } else { 0 });
     let _ = fs::write(settings_path(), text);
 }
 
@@ -218,6 +221,13 @@ unsafe fn apply_saved_position() {
     }
 }
 
+unsafe fn set_click_through(on: bool) {
+    let win = main_window();
+    if !win.is_null() {
+        let _: () = msg_send![win, setIgnoresMouseEvents: on];
+    }
+}
+
 unsafe fn window_is_key() -> bool {
     let win = main_window();
     if win.is_null() { false } else { msg_send![win, isKeyWindow] }
@@ -258,6 +268,9 @@ extern "C" fn menu_gif(_this: &Object, _cmd: Sel, _sender: *mut Object) {
 extern "C" fn menu_privacy(_this: &Object, _cmd: Sel, _sender: *mut Object) {
     send_shell(ShellAction::OpenPrivacy);
 }
+extern "C" fn menu_settings(_this: &Object, _cmd: Sel, _sender: *mut Object) {
+    send_shell(ShellAction::OpenSettings);
+}
 
 unsafe fn menu_target() -> *mut Object {
     *MENU_TARGET.get_or_init(|| unsafe {
@@ -269,6 +282,7 @@ unsafe fn menu_target() -> *mut Object {
         decl.add_method(sel!(showStats:), menu_stats as extern "C" fn(&Object, Sel, *mut Object));
         decl.add_method(sel!(recordGif:), menu_gif as extern "C" fn(&Object, Sel, *mut Object));
         decl.add_method(sel!(openPrivacy:), menu_privacy as extern "C" fn(&Object, Sel, *mut Object));
+        decl.add_method(sel!(openSettings:), menu_settings as extern "C" fn(&Object, Sel, *mut Object));
         let cls = decl.register();
         let obj: *mut Object = msg_send![cls, new];
         obj as usize
@@ -294,6 +308,7 @@ unsafe fn build_menu() -> *mut Object {
         let _: () = msg_send![menu, addItem: item];
     };
     add(menu, "开始/结束番茄钟", sel!(togglePomodoro:), true);
+    add(menu, "养猫设置…", sel!(openSettings:), true);
     add(menu, "今日小结…", sel!(showStats:), true);
     add(menu, "拍一张动图（3 秒）", sel!(recordGif:), true);
     let sep: *mut Object = msg_send![class!(NSMenuItem), separatorItem];
@@ -933,7 +948,10 @@ impl Cat {
                     if u < 0.45 { self.cup_v = 0.0; }
                     else if u < 0.62 { self.cup_v = 18.0; }
                     else if u < 0.78 && mouse.distance(vec2(175.0, 360.0)) < 80.0 { sc.caught = true; self.cup_v = 0.0; self.cup_tilt = 0.0; }
-                    else if u < 0.8 && !sc.caught { self.cup_v = 140.0; self.mem.pushes += 1.0; }
+                    else if u < 0.8 && !sc.caught && self.cup_v < 1.0 {
+                        self.cup_v = 140.0;
+                        self.mem.pushes += 1.0;
+                    }
                     if sc.caught && u > 0.85 { self.say("被发现了", 1.4, t); }
                 }
                 SceneKind::Nudge => {
@@ -1061,6 +1079,9 @@ fn draw_fx(fx: &Fx, t: f32, font: &Font) {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Panel { Settings, Stats }
+
 #[macroquad::main(window_conf)]
 async fn main() {
     let font = load_ttf_font("/System/Library/Fonts/Supplemental/Arial Unicode.ttf")
@@ -1087,6 +1108,12 @@ async fn main() {
     let mut saved_shot = false;
     let mut dragging = false;
     let mut recording: Option<(f32, Vec<Vec<u8>>, f32)> = None;
+    let mut panel: Option<Panel> = match std::env::var("KITKAT_PANEL").as_deref() {
+        Ok("settings") => Some(Panel::Settings),
+        Ok("stats") => Some(Panel::Stats),
+        _ => None,
+    };
+    let mut settings_index = 0usize;
     let mut gif_size = (0u16, 0u16);
     let mut purr_played = false;
     let mut typing_key_cooldown = 0.0f32;
@@ -1134,9 +1161,12 @@ async fn main() {
                     trace("menu=pomodoro");
                 }
                 ShellAction::ShowStats => {
-                    let text = format!("键 {} · 摸 {} · 睡 {}s · 关系 {}", cat.mem.keys as u64, cat.mem.pets as u64, cat.mem.nap_sec as u64, cat.mem.bond as u64);
-                    cat.say(&text, 4.0, t);
+                    panel = Some(Panel::Stats);
                     trace("menu=stats");
+                }
+                ShellAction::OpenSettings => {
+                    panel = Some(Panel::Settings);
+                    trace("menu=settings");
                 }
                 ShellAction::RecordGif => {
                     recording = Some((t, Vec::new(), 0.0));
@@ -1181,9 +1211,12 @@ async fn main() {
             trace(&format!("privacy={}", settings.privacy));
         }
         if mods && keys.contains(&KeyCode::I) {
-            let text = format!("键 {} · 摸 {} · 睡 {}s · 关系 {}", cat.mem.keys as u64, cat.mem.pets as u64, cat.mem.nap_sec as u64, cat.mem.bond as u64);
-            cat.say(&text, 4.0, t);
+            panel = Some(Panel::Stats);
             trace("hotkey=stats");
+        }
+        if mods && keys.contains(&KeyCode::Comma) {
+            panel = Some(Panel::Settings);
+            trace("hotkey=settings");
         }
         if mods && keys.contains(&KeyCode::G) {
             recording = Some((t, Vec::new(), 0.0));
@@ -1196,6 +1229,45 @@ async fn main() {
             cat.say(if settings.sound { "声音开" } else { "声音关" }, 1.5, t);
             trace(&format!("sound={}", settings.sound));
         }
+        if panel.is_some() {
+            if keys.contains(&KeyCode::Escape) {
+                panel = None;
+            } else if keys.contains(&KeyCode::Up) {
+                settings_index = settings_index.saturating_sub(1);
+            } else if keys.contains(&KeyCode::Down) {
+                settings_index = (settings_index + 1).min(6);
+            } else if keys.contains(&KeyCode::Left) || keys.contains(&KeyCode::Right) || keys.contains(&KeyCode::Enter) || keys.contains(&KeyCode::Space) {
+                let dir = if keys.contains(&KeyCode::Left) { -1i32 } else { 1 };
+                match settings_index {
+                    0 => {
+                        let names = ["black","tuxedo","orange","grey","white","calico","siamese","ragdoll","devon","silver","lihua"];
+                        let idx = names.iter().position(|c| *c == settings.coat).unwrap_or(0) as i32;
+                        settings.coat = names[((idx + dir).rem_euclid(names.len() as i32)) as usize].to_string();
+                    }
+                    1 => {
+                        let steps=[0.5,0.7,0.9,1.1,1.35];
+                        let idx=steps.iter().position(|v|(*v-settings.scale).abs()<0.01).unwrap_or(2) as i32;
+                        settings.scale=steps[((idx+dir).rem_euclid(steps.len() as i32)) as usize];
+                    }
+                    2 => {
+                        let steps=[1.0,0.85,0.7,0.55];
+                        let idx=steps.iter().position(|v|(*v-settings.opacity).abs()<0.01).unwrap_or(0) as i32;
+                        settings.opacity=steps[((idx+dir).rem_euclid(steps.len() as i32)) as usize];
+                    }
+                    3 => settings.sound = !settings.sound,
+                    4 => settings.privacy = !settings.privacy,
+                    5 => {
+                        settings.click_through = !settings.click_through;
+                        unsafe { set_click_through(settings.click_through); }
+                    }
+                    6 => panel = None,
+                    _ => {}
+                }
+                save_settings(&settings);
+                trace(&format!("settings_index={}", settings_index));
+            }
+        }
+
         let tests = [KeyCode::F1, KeyCode::F2, KeyCode::F3, KeyCode::F4, KeyCode::F5, KeyCode::F6,
                      KeyCode::F7, KeyCode::F8, KeyCode::F10, KeyCode::F11, KeyCode::F12];
         for (i, k) in tests.iter().enumerate() {
@@ -1231,7 +1303,7 @@ async fn main() {
         }
         prev_tests = tests.iter().copied().filter(|k| keys.contains(k)).collect();
         for code in &keys {
-            if !tests.contains(code) {
+            if panel.is_none() && !tests.contains(code) {
                 let label = key_label(*code);
                 if !label.is_empty() {
                     trace(&format!("key={}", label));
@@ -1344,7 +1416,46 @@ async fn main() {
         label(&format!("{}  keys {}  pets {}  bond {}", mode, cat.mem.keys as u64, cat.mem.pets as u64, cat.mem.bond as u64), 24.0, 34.0, 18.0, INK, &font);
         label(&format!("KEY  {}", if settings.privacy { "***" } else { &cat.last_key }), 24.0, 108.0, 15.0, INK, &font);
         label("F1烦 F2睡 F3推杯 F4休息 F5哈欠 F6找玩 F7呼噜 F8番茄 F9显隐 F10毛色 F11透明 F12大小", 24.0, 62.0, 14.0, INK, &font);
-        label("Cmd+Q/Esc退出 Cmd+H隐藏 Cmd+I小结 Cmd+G GIF Cmd+B声音", 24.0, 84.0, 14.0, INK, &font);
+        label("Cmd+,设置 Cmd+I小结 Cmd+G GIF Cmd+B声音 Cmd+Q退出", 24.0, 84.0, 14.0, INK, &font);
+
+        if let Some(kind) = panel {
+            round_rect(220.0, 100.0, 360.0, 360.0, 16.0, Color::from_rgba(253,249,238,245));
+            round_rect(220.0, 100.0, 360.0, 44.0, 16.0, Color::from_rgba(232,220,196,245));
+            let title = if kind == Panel::Settings { "养猫设置" } else { "今日小结" };
+            label(title, 240.0, 116.0, 22.0, INK, &font);
+            if kind == Panel::Settings {
+                let items = [
+                    format!("毛色: {}", settings.coat),
+                    format!("大小: {}", settings.scale),
+                    format!("透明度: {}", settings.opacity),
+                    format!("声音: {}", settings.sound),
+                    format!("隐私模式: {}", settings.privacy),
+                    format!("鼠标穿透: {}", settings.click_through),
+                    "关闭".to_string(),
+                ];
+                for (i, item) in items.iter().enumerate() {
+                    let col = if i == settings_index { RED } else { INK };
+                    label(item, 244.0, 166.0 + i as f32 * 34.0, 18.0, col, &font);
+                }
+                label("↑↓ 选择  ←/→ 修改  Esc 关闭", 244.0, 430.0, 15.0, INK, &font);
+            } else {
+                let lines = [
+                    format!("按键: {}", cat.mem.keys as u64),
+                    format!("摸头: {}", cat.mem.pets as u64),
+                    format!("呼噜: {}s", cat.mem.pet_sec as u64),
+                    format!("睡觉: {}s", cat.mem.nap_sec as u64),
+                    format!("推杯: {}", cat.mem.pushes as u64),
+                    format!("休息: {}", cat.mem.breaks as u64),
+                    format!("专注: {}", cat.mem.focus as u64),
+                    format!("慢眨眼: {}", cat.mem.blinks as u64),
+                    format!("关系: {}", cat.mem.bond as u64),
+                ];
+                for (i, line) in lines.iter().enumerate() {
+                    label(line, 244.0, 166.0 + i as f32 * 28.0, 18.0, INK, &font);
+                }
+                label("Esc 关闭", 244.0, 430.0, 15.0, INK, &font);
+            }
+        }
 
         if let Some((start, frames, last_at)) = &mut recording {
             if t - *last_at > 1.0 / 12.0 && frames.len() < 36 {

@@ -45,3 +45,9 @@ Review 清单：
 - App bundle 和签名通过。
 - 小结/GIF/声音为功能级实现，不是逐像素/逐音色复刻。
 - 原生设置窗口、双猫、shader 级毛色仍未完成，进入后续 backlog。
+
+## Round 05
+
+状态：APPROVED
+
+说明：设置/小结面板为 Rust 绘制的原生风格面板，不是 WebView；行为与字段对齐原版。
