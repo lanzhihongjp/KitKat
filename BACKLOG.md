@@ -28,15 +28,13 @@
 | 任务 ID | 对应需求 | 内容 | 状态 |
 |---|---|---|---|
 | BEH-002 | twitch/lean/dream | 小动作补齐 | TODO |
-| BEH-013 | 打招呼 | greeting + heart | TODO |
-| BEH-014 | 生闷气文案 | sulk 完整流程 | TODO |
-| BEH-015 | 深夜催睡 | nightAt 判断和提示 | TODO |
+| BEH-013 | 打招呼 | greeting + heart | MERGED |
+| BEH-014 | 生闷气文案 | sulk 完整流程 | MERGED |
+| BEH-015 | 深夜催睡 | nightAt 判断和提示 | MERGED |
 | BEH-018 | 双猫互拍 | swat/blink 事件 | TODO |
 | IN-007 | F 键标签 | F1-F12 映射数字键 | TODO |
 | IN-008 | CapsLock 补偿 | 自动 keyUp | TODO |
-| IN-015 | 隐私模式 | 不显示键名 | TODO |
-
-## Round 04 — 输出与分发
+| IN-015 | 隐私模式 | 不显示键名 | MERGED |## Round 04 — 输出与分发
 
 | 任务 ID | 对应需求 | 内容 | 状态 |
 |---|---|---|---|

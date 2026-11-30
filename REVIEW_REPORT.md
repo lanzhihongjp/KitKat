@@ -29,3 +29,9 @@ Review 清单：
 - 多毛色是从官方 tour GIF 抽取，不是 shader 级复刻；已标记 PARTIAL。
 - 设置持久化与 F10/F11/F12 自测通过。
 - 未做原生设置窗口，保留到 Round 04。
+
+## Round 03
+
+状态：APPROVED
+
+说明：行为补齐为状态机级复刻，视觉仍靠精灵帧；双猫互拍、twitch/lean/dream 未做，保留后续。

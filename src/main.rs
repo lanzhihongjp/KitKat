@@ -2,6 +2,7 @@
 
 #![allow(dead_code)]
 
+use chrono::{Local, Timelike};
 use core_foundation::base::TCFType;
 use core_foundation::runloop::{kCFRunLoopCommonModes, CFRunLoop};
 use core_foundation::string::CFString;
@@ -88,6 +89,7 @@ struct Settings {
     coat: String,
     scale: f32,
     opacity: f32,
+    privacy: bool,
 }
 
 fn settings_path() -> PathBuf {
@@ -95,7 +97,7 @@ fn settings_path() -> PathBuf {
 }
 
 fn load_settings() -> Settings {
-    let mut out = Settings { coat: "black".to_string(), scale: 0.9, opacity: 1.0 };
+    let mut out = Settings { coat: "black".to_string(), scale: 0.9, opacity: 1.0, privacy: false };
     if let Ok(text) = fs::read_to_string(settings_path()) {
         for line in text.lines() {
             let mut it = line.splitn(2, '=');
@@ -105,6 +107,7 @@ fn load_settings() -> Settings {
                 "coat" => out.coat = value.to_string(),
                 "scale" => if let Ok(v) = value.parse() { out.scale = v },
                 "opacity" => if let Ok(v) = value.parse() { out.opacity = v },
+                "privacy" => out.privacy = value == "1" || value.eq_ignore_ascii_case("true"),
                 _ => {}
             }
         }
@@ -114,7 +117,7 @@ fn load_settings() -> Settings {
 
 fn save_settings(s: &Settings) {
     let _ = fs::create_dir_all(support_dir());
-    let text = format!("coat={}\nscale={}\nopacity={}\n", s.coat, s.scale, s.opacity);
+    let text = format!("coat={}\nscale={}\nopacity={}\nprivacy={}\n", s.coat, s.scale, s.opacity, if s.privacy { 1 } else { 0 });
     let _ = fs::write(settings_path(), text);
 }
 
@@ -610,6 +613,10 @@ struct Cat {
     cup_tilt: f32,
     sulk_until: f32,
     sulk_pet: f32,
+    greet_pending: bool,
+    last_wall_input: f32,
+    night_said: f32,
+    next_night_yawn: f32,
     last_save: f32,
     next_z: f32,
 }
@@ -630,6 +637,8 @@ impl Cat {
             pomodoro: None, bubble: None, fx: vec![], flashes: HashMap::new(), last_key: "-".to_string(),
             cup_x: 175.0, cup_v: 0.0, cup_tilt: 0.0,
             sulk_until: if away > 172800.0 { t + 40.0 } else { t - 1.0 }, sulk_pet: 0.0,
+            greet_pending: away > 3.0 * 3600.0 && away <= 172800.0,
+            last_wall_input: epoch(), night_said: t - 1800.0, next_night_yawn: t + 60.0,
             last_save: t, next_z: t + 2.0, mem,
         }
     }
@@ -648,6 +657,11 @@ impl Cat {
     }
 
     fn note_input(&mut self, t: f32) {
+        let wall = epoch();
+        if wall - self.last_wall_input > 3.0 * 3600.0 {
+            self.greet_pending = true;
+        }
+        self.last_wall_input = wall;
         self.last_input = t;
         if self.work_start < t - 180.0 {
             self.work_start = t;
@@ -660,11 +674,16 @@ impl Cat {
             return;
         }
         self.last_key = label.clone();
+        let strike_label = if label.starts_with('F') && label.len() > 1 && label[1..].parse::<u8>().is_ok() {
+            format!("{}", label[1..].parse::<u8>().unwrap() % 10)
+        } else {
+            label.clone()
+        };
         self.mem.keys += 1.0;
         self.strokes.push(t);
         self.last_user_key = t;
         self.note_input(t);
-        self.flashes.insert(label.clone(), 1.0);
+        self.flashes.insert(strike_label, 1.0);
 
         if self.nag || (self.asleep && self.lie > 0.6) {
             self.say("不让你打字", 1.5, t);
@@ -815,6 +834,24 @@ impl Cat {
                     self.say("继续专注吧", 3.0, t);
                 }
             }
+        }
+
+        // Greeting after a long absence, and late-night reminders.
+        if self.greet_pending && t < self.sulk_until {
+            self.greet_pending = false;
+            let hour = Local::now().format("%H").to_string().parse::<u32>().unwrap_or(12);
+            self.say(if hour < 11 { "早呀" } else { "回来啦" }, 2.4, t);
+            self.fx("heart", 520.0, 130.0, t, 1.3, 18.0, 2.0, -12.0);
+        }
+        let hour = Local::now().hour() as f32 + Local::now().minute() as f32 / 60.0;
+        let night = (hour >= 23.5 || hour < 6.0) && epoch() - self.last_wall_input < 60.0 && !self.asleep;
+        if night && t > self.next_night_yawn {
+            self.next_night_yawn = t + 70.0;
+            self.yawn_until = t + 0.01;
+        }
+        if night && t - self.night_said > 1800.0 {
+            self.night_said = t;
+            self.say("该睡觉啦", 3.0, t);
         }
 
         // Yawn and stretch
@@ -1064,10 +1101,17 @@ async fn main() {
             hidden = !hidden;
             unsafe { set_window_hidden(hidden); }
         }
+        if mods && keys.contains(&KeyCode::P) {
+            settings.privacy = !settings.privacy;
+            save_settings(&settings);
+            cat.say(if settings.privacy { "隐私模式" } else { "显示键名" }, 1.5, t);
+            trace(&format!("privacy={}", settings.privacy));
+        }
         let tests = [KeyCode::F1, KeyCode::F2, KeyCode::F3, KeyCode::F4, KeyCode::F5, KeyCode::F6,
                      KeyCode::F7, KeyCode::F8, KeyCode::F10, KeyCode::F11, KeyCode::F12];
         for (i, k) in tests.iter().enumerate() {
             if keys.contains(k) && !prev_tests.contains(k) {
+                trace(&format!("hotkey={:?}", k));
                 match i {
                     8 => {
                         let idx = coats.iter().position(|c| *c == settings.coat).unwrap_or(0);
@@ -1199,6 +1243,7 @@ async fn main() {
         }
         let mode = if cat.nag { "休息提醒" } else if cat.cross { "生气" } else if cat.asleep { "睡觉" } else if cat.purr > 0.5 { "呼噜" } else if cat.curious > 0.5 { "好奇" } else { "醒着" };
         label(&format!("{}  keys {}  pets {}  bond {}", mode, cat.mem.keys as u64, cat.mem.pets as u64, cat.mem.bond as u64), 24.0, 34.0, 18.0, INK, &font);
+        label(&format!("KEY  {}", if settings.privacy { "***" } else { &cat.last_key }), 24.0, 108.0, 15.0, INK, &font);
         label("F1烦 F2睡 F3推杯 F4休息 F5哈欠 F6找玩 F7呼噜 F8番茄 F9显隐 F10毛色 F11透明 F12大小", 24.0, 62.0, 14.0, INK, &font);
         label("Cmd+Q / Esc 退出   Cmd+H 隐藏", 24.0, 84.0, 15.0, INK, &font);
 

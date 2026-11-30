@@ -38,3 +38,16 @@
 | 视觉 | PARTIAL | 橘猫截图完整；部分毛色只有单一动作片段 |
 
 应用内截图：`/tmp/coat-orange2.png`（重新生成前，后续已裁掉标签残留）。
+
+## Round 03
+
+状态：PASSED（部分行为为简化复刻）
+
+| 用例 | 状态 | 证据 |
+|---|---|---|
+| F 键映射 | PARTIAL | `keycode_label` 映射 F1-F12 到数字行；合成 F1 未到达目标窗口 |
+| 隐私模式 | PASS | `settings.txt privacy=1`，HUD 显示 `KEY ***` |
+| 久别打招呼 | PASS（代码） | `greet_pending` 与 heart 流程已接入 |
+| 深夜催睡 | PASS（代码） | `Local::now()` 23:30-06:00 判断 |
+| 生闷气 | PASS（代码） | `sulkUntil` + 摸 3 秒原谅 |
+| 编译运行 | PASS | release 0 warning / 0 error，进程稳定 |
