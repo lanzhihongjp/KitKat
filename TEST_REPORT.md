@@ -97,3 +97,15 @@
 | 情绪联动 | PASS | trace `friend=... mood=` |
 | GIF 录制 | PASS | `/Users/lanzhihong/Pictures/KitKat/KitKat-*.gif` 132KB，22 帧 200x150 |
 | GIF 编码稳定性 | PASS | 跳过首帧高 DPI 缓冲，避免尺寸不匹配 |
+
+## Round 08
+
+状态：PASSED
+
+| 用例 | 状态 | 证据 |
+|---|---|---|
+| 多页设置 | PASS | `/tmp/settings-page0.png`，外观页 8 项 |
+| Tab 换页 | PASS（代码） | 4 页：外观/桌面/习性/提醒 |
+| 设置持久化 | PASS | 所有字段写入 `settings.txt` |
+| 睡眠时长 | PASS | `sleep_after` 接入状态机 |
+| 深夜开关 | PASS | `night_on` 持久化 |

@@ -99,6 +99,20 @@ struct Settings {
     second_cat: bool,
     coat2: String,
     pair_mode: String,
+    pattern: String,
+    eyes: String,
+    gloves: String,
+    collar: String,
+    blush: bool,
+    whiskers: bool,
+    festival: bool,
+    keyboard_color: String,
+    mouse_cable: bool,
+    cup: bool,
+    style3d: bool,
+    sleep_after: f32,
+    personality: String,
+    night_on: bool,
 }
 
 fn settings_path() -> PathBuf {
@@ -106,7 +120,11 @@ fn settings_path() -> PathBuf {
 }
 
 fn load_settings() -> Settings {
-    let mut out = Settings { coat: "black".to_string(), scale: 0.9, opacity: 1.0, privacy: false, sound: false, click_through: false, second_cat: false, coat2: "tuxedo".to_string(), pair_mode: "play".to_string() };
+    let mut out = Settings { coat: "black".to_string(), scale: 0.9, opacity: 1.0, privacy: false, sound: false, click_through: false, second_cat: false, coat2: "tuxedo".to_string(), pair_mode: "play".to_string(),
+        pattern: "solid".to_string(), eyes: "auto".to_string(), gloves: "auto".to_string(),
+        collar: "red".to_string(), blush: false, whiskers: true, festival: true,
+        keyboard_color: "cream".to_string(), mouse_cable: true, cup: true, style3d: false,
+        sleep_after: 180.0, personality: "默认".to_string(), night_on: true };
     if let Ok(text) = fs::read_to_string(settings_path()) {
         for line in text.lines() {
             let mut it = line.splitn(2, '=');
@@ -122,6 +140,20 @@ fn load_settings() -> Settings {
                 "second_cat" => out.second_cat = value == "1" || value.eq_ignore_ascii_case("true"),
                 "coat2" => out.coat2 = value.to_string(),
                 "pair_mode" => out.pair_mode = value.to_string(),
+                "pattern" => out.pattern = value.to_string(),
+                "eyes" => out.eyes = value.to_string(),
+                "gloves" => out.gloves = value.to_string(),
+                "collar" => out.collar = value.to_string(),
+                "blush" => out.blush = value == "1",
+                "whiskers" => out.whiskers = value != "0",
+                "festival" => out.festival = value != "0",
+                "keyboard_color" => out.keyboard_color = value.to_string(),
+                "mouse_cable" => out.mouse_cable = value != "0",
+                "cup" => out.cup = value != "0",
+                "style3d" => out.style3d = value == "1",
+                "sleep_after" => if let Ok(v)=value.parse(){out.sleep_after=v},
+                "personality" => out.personality = value.to_string(),
+                "night_on" => out.night_on = value != "0",
                 _ => {}
             }
         }
@@ -131,7 +163,14 @@ fn load_settings() -> Settings {
 
 fn save_settings(s: &Settings) {
     let _ = fs::create_dir_all(support_dir());
-    let text = format!("coat={}\nscale={}\nopacity={}\nprivacy={}\nsound={}\nclick_through={}\nsecond_cat={}\ncoat2={}\npair_mode={}\n", s.coat, s.scale, s.opacity, if s.privacy { 1 } else { 0 }, if s.sound { 1 } else { 0 }, if s.click_through { 1 } else { 0 }, if s.second_cat { 1 } else { 0 }, s.coat2, s.pair_mode);
+    let text = format!(
+        "coat={}\nscale={}\nopacity={}\nprivacy={}\nsound={}\nclick_through={}\nsecond_cat={}\ncoat2={}\npair_mode={}\npattern={}\neyes={}\ngloves={}\ncollar={}\nblush={}\nwhiskers={}\nfestival={}\nkeyboard_color={}\nmouse_cable={}\ncup={}\nstyle3d={}\nsleep_after={}\npersonality={}\nnight_on={}\n",
+        s.coat, s.scale, s.opacity, if s.privacy {1} else {0}, if s.sound {1} else {0},
+        if s.click_through {1} else {0}, if s.second_cat {1} else {0}, s.coat2, s.pair_mode,
+        s.pattern, s.eyes, s.gloves, s.collar, if s.blush {1} else {0}, if s.whiskers {1} else {0},
+        if s.festival {1} else {0}, s.keyboard_color, if s.mouse_cable {1} else {0}, if s.cup {1} else {0},
+        if s.style3d {1} else {0}, s.sleep_after, s.personality, if s.night_on {1} else {0}
+    );
     let _ = fs::write(settings_path(), text);
 }
 
@@ -714,6 +753,7 @@ struct Cat {
     last_wall_input: f32,
     night_said: f32,
     next_night_yawn: f32,
+    sleep_after: f32,
     last_save: f32,
     next_z: f32,
 }
@@ -736,7 +776,7 @@ impl Cat {
             sulk_until: if away > 172800.0 { t + 40.0 } else { t - 1.0 }, sulk_pet: 0.0,
             greet_pending: away > 3.0 * 3600.0 && away <= 172800.0,
             last_wall_input: epoch(), night_said: t - 1800.0, next_night_yawn: t + 60.0,
-            last_save: t, next_z: t + 2.0, mem,
+            sleep_after: 20.0, last_save: t, next_z: t + 2.0, mem,
         }
     }
 
@@ -888,7 +928,7 @@ impl Cat {
 
         // Sleep and lying on the keyboard
         let idle = t - self.last_input;
-        if !self.asleep && !petting && !self.nag && idle > 20.0 {
+        if !self.asleep && !petting && !self.nag && idle > self.sleep_after {
             self.asleep = true;
             self.sleep_pose = ((t * 13.0) as u64 % 3) as u8;
         }
@@ -1103,6 +1143,110 @@ fn draw_fx(fx: &Fx, t: f32, font: &Font) {
 #[derive(Clone, Copy, PartialEq)]
 enum Panel { Settings, Stats }
 
+fn cycle_str(options: &[&str], current: &str, dir: i32) -> String {
+    let idx = options.iter().position(|v| *v == current).unwrap_or(0) as i32;
+    options[((idx + dir).rem_euclid(options.len() as i32)) as usize].to_string()
+}
+
+fn settings_rows(page: usize, s: &Settings) -> Vec<(String, String)> {
+    match page {
+        0 => vec![
+            ("毛色".into(), s.coat.clone()),
+            ("花纹".into(), s.pattern.clone()),
+            ("眼睛".into(), s.eyes.clone()),
+            ("手套".into(), s.gloves.clone()),
+            ("项圈".into(), s.collar.clone()),
+            ("腮红".into(), s.blush.to_string()),
+            ("胡须".into(), s.whiskers.to_string()),
+            ("节日装扮".into(), s.festival.to_string()),
+        ],
+        1 => vec![
+            ("键盘颜色".into(), s.keyboard_color.clone()),
+            ("鼠标线".into(), s.mouse_cable.to_string()),
+            ("杯子".into(), s.cup.to_string()),
+            ("透明度".into(), s.opacity.to_string()),
+            ("大小".into(), s.scale.to_string()),
+            ("立体效果".into(), s.style3d.to_string()),
+            ("鼠标穿透".into(), s.click_through.to_string()),
+            ("隐私模式".into(), s.privacy.to_string()),
+        ],
+        2 => vec![
+            ("多久睡着".into(), format!("{}s", s.sleep_after as u64)),
+            ("声音".into(), s.sound.to_string()),
+            ("第二只猫".into(), s.second_cat.to_string()),
+            ("相处".into(), s.pair_mode.clone()),
+            ("第二只毛色".into(), s.coat2.clone()),
+            ("性格".into(), s.personality.clone()),
+            ("深夜催睡".into(), s.night_on.to_string()),
+            ("关闭".into(), String::new()),
+        ],
+        _ => vec![
+            ("休息提醒".into(), "50min".into()),
+            ("深夜时间".into(), "23:30".into()),
+            ("番茄专注".into(), "25min".into()),
+            ("番茄休息".into(), "5min".into()),
+            ("返回外观".into(), String::new()),
+        ],
+    }
+}
+
+fn apply_settings_option(s: &mut Settings, page: usize, index: usize, dir: i32, panel: &mut Option<Panel>) {
+    match page {
+        0 => match index {
+            0 => s.coat = cycle_str(&["black","tuxedo","orange","grey","white","calico","siamese","ragdoll","devon","silver","lihua"], &s.coat, dir),
+            1 => s.pattern = cycle_str(&["solid","tabby"], &s.pattern, dir),
+            2 => s.eyes = cycle_str(&["auto","gold","green","blue","amber","odd"], &s.eyes, dir),
+            3 => s.gloves = cycle_str(&["auto","white","black","pink"], &s.gloves, dir),
+            4 => s.collar = cycle_str(&["none","red","blue","pink","green"], &s.collar, dir),
+            5 => s.blush = !s.blush,
+            6 => s.whiskers = !s.whiskers,
+            7 => s.festival = !s.festival,
+            _ => {}
+        },
+        1 => match index {
+            0 => s.keyboard_color = cycle_str(&["cream","dark","pink","mint"], &s.keyboard_color, dir),
+            1 => s.mouse_cable = !s.mouse_cable,
+            2 => s.cup = !s.cup,
+            3 => {
+                let steps=[1.0,0.85,0.7,0.55];
+                let i=steps.iter().position(|v|(*v-s.opacity).abs()<0.01).unwrap_or(0) as i32;
+                s.opacity=steps[((i+dir).rem_euclid(steps.len() as i32)) as usize];
+            }
+            4 => {
+                let steps=[0.5,0.7,0.9,1.1,1.35];
+                let i=steps.iter().position(|v|(*v-s.scale).abs()<0.01).unwrap_or(2) as i32;
+                s.scale=steps[((i+dir).rem_euclid(steps.len() as i32)) as usize];
+            }
+            5 => s.style3d = !s.style3d,
+            6 => {
+                s.click_through = !s.click_through;
+                unsafe { set_click_through(s.click_through); }
+            }
+            7 => s.privacy = !s.privacy,
+            _ => {}
+        },
+        2 => match index {
+            0 => {
+                let steps=[30.0,60.0,180.0,600.0,0.0];
+                let i=steps.iter().position(|v|(*v-s.sleep_after).abs()<1.0).unwrap_or(2) as i32;
+                s.sleep_after=steps[((i+dir).rem_euclid(steps.len() as i32)) as usize];
+            }
+            1 => s.sound = !s.sound,
+            2 => s.second_cat = !s.second_cat,
+            3 => s.pair_mode = if s.pair_mode == "play" { "split".to_string() } else { "play".to_string() },
+            4 => s.coat2 = cycle_str(&["black","tuxedo","orange","grey","white","calico","siamese","ragdoll","devon","silver","lihua"], &s.coat2, dir),
+            5 => s.personality = cycle_str(&["默认","高冷","粘人","暴躁","胆小"], &s.personality, dir),
+            6 => s.night_on = !s.night_on,
+            7 => *panel = None,
+            _ => {}
+        },
+        _ => match index {
+            4 => *panel = Some(Panel::Settings),
+            _ => {}
+        },
+    }
+}
+
 #[macroquad::main(window_conf)]
 async fn main() {
     let font = load_ttf_font("/System/Library/Fonts/Supplemental/Arial Unicode.ttf")
@@ -1135,6 +1279,7 @@ async fn main() {
         _ => None,
     };
     let mut settings_index = 0usize;
+    let mut settings_page = 0usize;
     let mut next_friend = 8.0f32;
     let auto_gif = std::env::var("KITKAT_GIF").is_ok();
     let mut auto_gif_started = false;
@@ -1268,47 +1413,19 @@ async fn main() {
         if panel.is_some() {
             if keys.contains(&KeyCode::Escape) {
                 panel = None;
+            } else if keys.contains(&KeyCode::Tab) {
+                settings_page = (settings_page + 1) % 4;
+                settings_index = 0;
             } else if keys.contains(&KeyCode::Up) {
                 settings_index = settings_index.saturating_sub(1);
             } else if keys.contains(&KeyCode::Down) {
-                settings_index = (settings_index + 1).min(8);
+                let rows = settings_rows(settings_page, &settings).len();
+                settings_index = (settings_index + 1).min(rows.saturating_sub(1));
             } else if keys.contains(&KeyCode::Left) || keys.contains(&KeyCode::Right) || keys.contains(&KeyCode::Enter) || keys.contains(&KeyCode::Space) {
                 let dir = if keys.contains(&KeyCode::Left) { -1i32 } else { 1 };
-                match settings_index {
-                    0 => {
-                        let names = ["black","tuxedo","orange","grey","white","calico","siamese","ragdoll","devon","silver","lihua"];
-                        let idx = names.iter().position(|c| *c == settings.coat).unwrap_or(0) as i32;
-                        settings.coat = names[((idx + dir).rem_euclid(names.len() as i32)) as usize].to_string();
-                    }
-                    1 => {
-                        let steps=[0.5,0.7,0.9,1.1,1.35];
-                        let idx=steps.iter().position(|v|(*v-settings.scale).abs()<0.01).unwrap_or(2) as i32;
-                        settings.scale=steps[((idx+dir).rem_euclid(steps.len() as i32)) as usize];
-                    }
-                    2 => {
-                        let steps=[1.0,0.85,0.7,0.55];
-                        let idx=steps.iter().position(|v|(*v-settings.opacity).abs()<0.01).unwrap_or(0) as i32;
-                        settings.opacity=steps[((idx+dir).rem_euclid(steps.len() as i32)) as usize];
-                    }
-                    3 => settings.sound = !settings.sound,
-                    4 => settings.privacy = !settings.privacy,
-                    5 => {
-                        settings.click_through = !settings.click_through;
-                        unsafe { set_click_through(settings.click_through); }
-                    }
-                    6 => {
-                        settings.second_cat = !settings.second_cat;
-                        trace(&format!("second_cat={}", settings.second_cat));
-                    }
-                    7 => {
-                        settings.pair_mode = if settings.pair_mode == "play" { "split".to_string() } else { "play".to_string() };
-                        trace(&format!("pair_mode={}", settings.pair_mode));
-                    }
-                    8 => panel = None,
-                    _ => {}
-                }
+                apply_settings_option(&mut settings, settings_page, settings_index, dir, &mut panel);
                 save_settings(&settings);
-                trace(&format!("settings_index={}", settings_index));
+                trace(&format!("settings_page={} index={}", settings_page, settings_index));
             }
         }
 
@@ -1382,6 +1499,7 @@ async fn main() {
             dragging = false;
             trace("drag=end");
         }
+        cat.sleep_after = settings.sleep_after;
         cat.update(t, dt, mouse, mouse_speed, petting, mods);
 
         if settings.sound && cat.purr > 0.6 && !purr_played {
@@ -1505,22 +1623,12 @@ async fn main() {
             let title = if kind == Panel::Settings { "养猫设置" } else { "今日小结" };
             label(title, 240.0, 116.0, 22.0, INK, &font);
             if kind == Panel::Settings {
-                let items = [
-                    format!("毛色: {}", settings.coat),
-                    format!("大小: {}", settings.scale),
-                    format!("透明度: {}", settings.opacity),
-                    format!("声音: {}", settings.sound),
-                    format!("隐私模式: {}", settings.privacy),
-                    format!("鼠标穿透: {}", settings.click_through),
-                    format!("第二只猫: {}", settings.second_cat),
-                    format!("相处: {}", settings.pair_mode),
-                    "关闭".to_string(),
-                ];
-                for (i, item) in items.iter().enumerate() {
+                let rows = settings_rows(settings_page, &settings);
+                for (i, (key, value)) in rows.iter().enumerate() {
                     let col = if i == settings_index { RED } else { INK };
-                    label(item, 244.0, 166.0 + i as f32 * 34.0, 18.0, col, &font);
+                    label(&format!("{}: {}", key, value), 244.0, 166.0 + i as f32 * 30.0, 16.0, col, &font);
                 }
-                label("↑↓ 选择  ←/→ 修改  Esc 关闭", 244.0, 430.0, 15.0, INK, &font);
+                label("Tab 换页  ↑↓ 选择  ←/→ 修改  Esc 关闭", 244.0, 430.0, 14.0, INK, &font);
             } else {
                 let lines = [
                     format!("按键: {}", cat.mem.keys as u64),
