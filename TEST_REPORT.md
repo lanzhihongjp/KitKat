@@ -23,3 +23,18 @@
 - Release 崩溃已修复：`CFString` 替代 `NSString initWithUTF8String`
 
 后续项（不阻塞本轮合并）：人工点击菜单、拖拽、窗口外鼠标跟随。
+
+## Round 02
+
+状态：PASSED（视觉素材为近似复刻）
+
+| 用例 | 状态 | 证据 |
+|---|---|---|
+| 多毛色 | PARTIAL | 11 种毛色精灵表已从 tour GIF 提取；每种帧数有限，非完整 182 帧 |
+| 切换毛色 | PASS | F10 循环，写入 `settings.txt` |
+| 透明度 | PASS | F11 四档，写入 `settings.txt` |
+| 大小 | PASS | F12 五档，写入 `settings.txt` |
+| 设置持久化 | PASS | `settings.txt` 重启后读取 |
+| 视觉 | PARTIAL | 橘猫截图完整；部分毛色只有单一动作片段 |
+
+应用内截图：`/tmp/coat-orange2.png`（重新生成前，后续已裁掉标签残留）。

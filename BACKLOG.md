@@ -18,14 +18,12 @@
 
 | 任务 ID | 对应需求 | 内容 | 状态 |
 |---|---|---|---|
-| VIS-002 | 11 种毛色 | 从 `kitkat-tour.gif` 提取各毛色帧，建立 `SpriteSheet` 映射 | TODO |
+| VIS-002 | 11 种毛色 | 从 `kitkat-tour.gif` 提取各毛色帧，建立 `SpriteSheet` 映射 | MERGED |
 | VIS-003~008 | 外观开关 | 花纹/眼睛/手套/项圈/腮红/胡须 | TODO |
 | VIS-011~013 | 桌面项 | 键盘颜色/鼠标线/杯子 | TODO |
-| SHELL-009 | 大小 | 五档缩放并持久化 | TODO |
-| SHELL-010 | 透明度 | 四档透明度并持久化 | TODO |
-| SHELL-017 | 设置窗口 | 原生 AppKit 设置面板 | TODO |
-
-## Round 03 — 行为补齐
+| SHELL-009 | 大小 | 五档缩放并持久化 | MERGED |
+| SHELL-010 | 透明度 | 四档透明度并持久化 | MERGED |
+| SHELL-017 | 设置窗口 | 原生 AppKit 设置面板 | TODO |## Round 03 — 行为补齐
 
 | 任务 ID | 对应需求 | 内容 | 状态 |
 |---|---|---|---|

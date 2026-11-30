@@ -83,6 +83,41 @@ fn support_dir() -> PathBuf {
     PathBuf::from(home).join("Library/Application Support/KitKat")
 }
 
+#[derive(Clone)]
+struct Settings {
+    coat: String,
+    scale: f32,
+    opacity: f32,
+}
+
+fn settings_path() -> PathBuf {
+    support_dir().join("settings.txt")
+}
+
+fn load_settings() -> Settings {
+    let mut out = Settings { coat: "black".to_string(), scale: 0.9, opacity: 1.0 };
+    if let Ok(text) = fs::read_to_string(settings_path()) {
+        for line in text.lines() {
+            let mut it = line.splitn(2, '=');
+            let key = it.next().unwrap_or("");
+            let value = it.next().unwrap_or("");
+            match key {
+                "coat" => out.coat = value.to_string(),
+                "scale" => if let Ok(v) = value.parse() { out.scale = v },
+                "opacity" => if let Ok(v) = value.parse() { out.opacity = v },
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+fn save_settings(s: &Settings) {
+    let _ = fs::create_dir_all(support_dir());
+    let text = format!("coat={}\nscale={}\nopacity={}\n", s.coat, s.scale, s.opacity);
+    let _ = fs::write(settings_path(), text);
+}
+
 fn position_path() -> PathBuf {
     support_dir().join("position.txt")
 }
@@ -423,6 +458,21 @@ unsafe fn set_window_hidden(hidden: bool) {
             let _: () = msg_send![win, setHidden: hidden];
             return;
         }
+    }
+}
+
+fn coat_frame_count(coat: &str) -> usize {
+    match coat {
+        "black" => 182,
+        "grey" => 32,
+        "siamese" => 36,
+        "white" => 23,
+        "calico" => 24,
+        "ragdoll" => 24,
+        "devon" => 24,
+        "silver" => 24,
+        "lihua" => 23,
+        _ => 20,
     }
 }
 
@@ -918,7 +968,14 @@ async fn main() {
     let font = load_ttf_font("/System/Library/Fonts/Supplemental/Arial Unicode.ttf")
         .await
         .expect("font");
-    let sprites = load_texture("assets/cat-sprites.png").await.expect("sprites");
+    let mut sheets: HashMap<String, Texture2D> = HashMap::new();
+    sheets.insert("black".to_string(), load_texture("assets/cat-sprites.png").await.expect("black sprites"));
+    for name in ["tuxedo", "orange", "grey", "white", "calico", "siamese", "ragdoll", "devon", "silver", "lihua"] {
+        let tex = load_texture(&format!("assets/coats/{}.png", name)).await.unwrap_or_else(|_| sheets["black"].clone());
+        sheets.insert(name.to_string(), tex);
+    }
+    let mut settings = load_settings();
+    let coats = ["black", "tuxedo", "orange", "grey", "white", "calico", "siamese", "ragdoll", "devon", "silver", "lihua"];
     let mut cat = Cat::new();
     let (action_tx, action_rx) = mpsc::channel();
     ACTION_TX.set(action_tx).expect("action channel");
@@ -1007,10 +1064,36 @@ async fn main() {
             hidden = !hidden;
             unsafe { set_window_hidden(hidden); }
         }
-        let tests = [KeyCode::F1, KeyCode::F2, KeyCode::F3, KeyCode::F4, KeyCode::F5, KeyCode::F6, KeyCode::F7, KeyCode::F8];
+        let tests = [KeyCode::F1, KeyCode::F2, KeyCode::F3, KeyCode::F4, KeyCode::F5, KeyCode::F6,
+                     KeyCode::F7, KeyCode::F8, KeyCode::F10, KeyCode::F11, KeyCode::F12];
         for (i, k) in tests.iter().enumerate() {
             if keys.contains(k) && !prev_tests.contains(k) {
-                cat.test(i as u8 + 1, t);
+                match i {
+                    8 => {
+                        let idx = coats.iter().position(|c| *c == settings.coat).unwrap_or(0);
+                        settings.coat = coats[(idx + 1) % coats.len()].to_string();
+                        save_settings(&settings);
+                        cat.say(&format!("coat: {}", settings.coat), 1.5, t);
+                        trace(&format!("coat={}", settings.coat));
+                    }
+                    9 => {
+                        let steps = [1.0, 0.85, 0.7, 0.55];
+                        let idx = steps.iter().position(|v| (*v - settings.opacity).abs() < 0.01).unwrap_or(0);
+                        settings.opacity = steps[(idx + 1) % steps.len()];
+                        save_settings(&settings);
+                        cat.say(&format!("透明度 {}", settings.opacity), 1.5, t);
+                        trace(&format!("opacity={}", settings.opacity));
+                    }
+                    10 => {
+                        let steps = [0.5, 0.7, 0.9, 1.1, 1.35];
+                        let idx = steps.iter().position(|v| (*v - settings.scale).abs() < 0.01).unwrap_or(2);
+                        settings.scale = steps[(idx + 1) % steps.len()];
+                        save_settings(&settings);
+                        cat.say(&format!("大小 {}", settings.scale), 1.5, t);
+                        trace(&format!("scale={}", settings.scale));
+                    }
+                    _ => cat.test(i as u8 + 1, t),
+                }
             }
         }
         prev_tests = tests.iter().copied().filter(|k| keys.contains(k)).collect();
@@ -1066,19 +1149,28 @@ async fn main() {
         } else {
             (t * 8.0) as usize % 12
         };
-        let frame = frame.min(181);
-        let sx = (frame % 13) as f32 * 300.0;
-        let sy = (frame / 13) as f32 * 307.0;
+        let sheet = sheets.get(&settings.coat).unwrap_or(&sheets["black"]);
+        let count = coat_frame_count(&settings.coat);
+        let cols = if settings.coat == "black" { 13 } else { 8 };
+        let frame = frame % count;
+        let sx = (frame % cols) as f32 * 300.0;
+        let sy = (frame / cols) as f32 * 307.0;
+        let draw_scale = 1.8 * settings.scale / 0.9;
+        let w = 300.0 * draw_scale;
+        let h = 307.0 * draw_scale;
+        let x = 400.0 - w / 2.0;
+        let y = 20.0 + (553.0 - h) * 0.5;
+        let alpha = (settings.opacity * 255.0) as u8;
 
         clear_background(Color::from_rgba(0, 0, 0, 0));
         draw_texture_ex(
-            &sprites,
-            130.0,
-            20.0,
-            WHITE,
+            sheet,
+            x,
+            y,
+            Color::from_rgba(255, 255, 255, alpha),
             DrawTextureParams {
                 source: Some(Rect::new(sx, sy, 300.0, 307.0)),
-                dest_size: Some(vec2(540.0, 553.0)),
+                dest_size: Some(vec2(w, h)),
                 ..Default::default()
             },
         );
@@ -1107,7 +1199,7 @@ async fn main() {
         }
         let mode = if cat.nag { "休息提醒" } else if cat.cross { "生气" } else if cat.asleep { "睡觉" } else if cat.purr > 0.5 { "呼噜" } else if cat.curious > 0.5 { "好奇" } else { "醒着" };
         label(&format!("{}  keys {}  pets {}  bond {}", mode, cat.mem.keys as u64, cat.mem.pets as u64, cat.mem.bond as u64), 24.0, 34.0, 18.0, INK, &font);
-        label("F1烦 F2睡 F3推杯 F4休息 F5哈欠 F6找玩 F7呼噜 F8番茄 F9显隐", 24.0, 62.0, 15.0, INK, &font);
+        label("F1烦 F2睡 F3推杯 F4休息 F5哈欠 F6找玩 F7呼噜 F8番茄 F9显隐 F10毛色 F11透明 F12大小", 24.0, 62.0, 14.0, INK, &font);
         label("Cmd+Q / Esc 退出   Cmd+H 隐藏", 24.0, 84.0, 15.0, INK, &font);
 
         if !saved_shot {

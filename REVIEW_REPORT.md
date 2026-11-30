@@ -19,3 +19,13 @@ Review 清单：
 - 允许合并，但 Round 02 开始前必须保留这些功能不回退。
 
 结论：APPROVED
+
+## Round 02
+
+状态：APPROVED（带限制）
+
+说明：
+
+- 多毛色是从官方 tour GIF 抽取，不是 shader 级复刻；已标记 PARTIAL。
+- 设置持久化与 F10/F11/F12 自测通过。
+- 未做原生设置窗口，保留到 Round 04。
